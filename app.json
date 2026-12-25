@@ -1,21 +1,24 @@
 {
   "expo": {
-    "name": "brigride-mobile",
-    "slug": "brigride-mobile",
+    "name": "BrugRide",
+    "slug": "brugride",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "scheme": "brugride",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "be.brugride.app"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#f59e0b",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
+      "package": "be.brugride.app",
       "predictiveBackGestureEnabled": false
     },
     "web": {
