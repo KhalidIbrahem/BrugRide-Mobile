@@ -13,7 +13,7 @@ export default function EditProfileScreen({ navigation }: any) {
 
   const [firstName, setFirstName] = useState(user?.firstName || '');
   const [lastName, setLastName] = useState(user?.lastName || '');
-  const [email, setEmail] = useState(user?.email || '');
+  const [phone, setPhone] = useState(user?.phone || '');
   const [loading, setLoading] = useState(false);
 
   const handleSave = async () => {
@@ -23,7 +23,7 @@ export default function EditProfileScreen({ navigation }: any) {
     }
     setLoading(true);
     try {
-      await updateProfile({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() || undefined });
+      await updateProfile({ firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim() || undefined });
       navigation.goBack();
     } catch (e: any) {
       Alert.alert('Error', e.message);
@@ -61,19 +61,20 @@ export default function EditProfileScreen({ navigation }: any) {
         </View>
         <View>
           <Text style={[styles.label, { color: c.textSecondary }]}>Email</Text>
-          <TextInput
-            style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
+          <View style={[styles.input, { backgroundColor: c.surface, opacity: 0.6 }]}>
+            <Text style={{ color: c.text, fontSize: 16 }}>{user?.email}</Text>
+          </View>
         </View>
         <View>
-          <Text style={[styles.label, { color: c.textSecondary }]}>Phone</Text>
-          <View style={[styles.input, { backgroundColor: c.surface, opacity: 0.6 }]}>
-            <Text style={{ color: c.text, fontSize: 16 }}>{user?.phone}</Text>
-          </View>
+          <Text style={[styles.label, { color: c.textSecondary }]}>Phone (optional)</Text>
+          <TextInput
+            style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+            placeholder="+1 234 567 890"
+            placeholderTextColor={c.textSecondary}
+          />
         </View>
 
         <ActionButton

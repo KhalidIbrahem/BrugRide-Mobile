@@ -11,7 +11,7 @@ export default function SetupProfileScreen() {
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSave = async () => {
@@ -24,7 +24,7 @@ export default function SetupProfileScreen() {
       await updateProfile({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        email: email.trim() || undefined,
+        phone: phone.trim() || undefined,
       });
     } catch (e: any) {
       Alert.alert('Error', e.message);
@@ -62,12 +62,11 @@ export default function SetupProfileScreen() {
           />
           <TextInput
             style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
-            placeholder="Email (optional)"
+            placeholder="Phone number (optional)"
             placeholderTextColor={c.textSecondary}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={setEmail}
+            keyboardType="phone-pad"
+            value={phone}
+            onChangeText={setPhone}
           />
         </View>
 

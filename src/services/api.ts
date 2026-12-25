@@ -32,16 +32,16 @@ export class ApiError extends Error {
 
 // Auth
 export const auth = {
-  requestOTP: (phone: string) =>
-    request<{ sessionId: string }>('/auth/otp', {
+  requestCode: (email: string) =>
+    request<{ sessionId: string }>('/auth/code', {
       method: 'POST',
-      body: JSON.stringify({ phone }),
+      body: JSON.stringify({ email }),
     }),
 
-  verifyOTP: (sessionId: string, code: string) =>
+  verifyCode: (sessionId: string, code: string, email: string) =>
     request<{ token: string; user: User }>('/auth/verify', {
       method: 'POST',
-      body: JSON.stringify({ sessionId, code }),
+      body: JSON.stringify({ sessionId, code, email }),
     }),
 
   me: () => request<User>('/auth/me'),

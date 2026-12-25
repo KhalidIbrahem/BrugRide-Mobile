@@ -4,26 +4,28 @@ import { Colors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import ActionButton from '../../components/ActionButton';
 
-export default function PhoneLoginScreen({ navigation }: any) {
+export default function EmailLoginScreen({ navigation }: any) {
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
-  const { signIn } = useAuth();
+  const { requestCode } = useAuth();
 
-  const [phone, setPhone] = useState('+32');
+  const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const isValidEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
   const handleSend = async () => {
-    const cleaned = phone.replace(/\s/g, '');
-    if (cleaned.length < 10) {
-      Alert.alert('Invalid number', 'Please enter a valid phone number.');
+    const trimmed = email.trim().toLowerCase();
+    if (!isValidEmail(trimmed)) {
+      Alert.alert('Invalid email', 'Please enter a valid email address.');
       return;
     }
     setLoading(true);
     try {
-      const sessionId = await signIn(cleaned);
-      navigation.navigate('OTPVerify', { phone: cleaned, sessionId });
+      const sessionId = await requestCode(trimmed);
+      navigation.navigate('OTPVerify', { email: trimmed, sessionId });
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to send code');
+      Alert.alert('Error', e.message || 'Failed to send verification code');
     } finally {
       setLoading(false);
     }
@@ -35,25 +37,22 @@ export default function PhoneLoginScreen({ navigation }: any) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.content}>
-        <Text style={[styles.title, { color: c.text }]}>Enter your phone number</Text>
+        <Text style={[styles.title, { color: c.text }]}>Enter your email</Text>
         <Text style={[styles.subtitle, { color: c.textSecondary }]}>
           We'll send you a verification code
         </Text>
 
-        <View style={[styles.inputContainer, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <Text style={[styles.flag, { color: c.text }]}>+32</Text>
-          <View style={[styles.divider, { backgroundColor: c.border }]} />
-          <TextInput
-            style={[styles.input, { color: c.text }]}
-            placeholder="478 00 00 00"
-            placeholderTextColor={c.textSecondary}
-            keyboardType="phone-pad"
-            value={phone.replace('+32', '')}
-            onChangeText={(t) => setPhone('+32' + t)}
-            autoFocus
-            maxLength={12}
-          />
-        </View>
+        <TextInput
+          style={[styles.input, { backgroundColor: c.surface, color: c.text, borderColor: c.border }]}
+          placeholder="your@email.com"
+          placeholderTextColor={c.textSecondary}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={email}
+          onChangeText={setEmail}
+          autoFocus
+        />
 
         <ActionButton
           label={loading ? 'Sending...' : 'Continue'}
@@ -71,15 +70,10 @@ const styles = StyleSheet.create({
   content: { flex: 1, padding: 24, justifyContent: 'center' },
   title: { fontSize: 28, fontWeight: '800', marginBottom: 8 },
   subtitle: { fontSize: 16, marginBottom: 32 },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  input: {
+    padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    paddingHorizontal: 16,
-    height: 56,
+    fontSize: 16,
   },
-  flag: { fontSize: 18, fontWeight: '600' },
-  divider: { width: 1, height: 28, marginHorizontal: 12 },
-  input: { flex: 1, fontSize: 18, fontWeight: '500' },
 });

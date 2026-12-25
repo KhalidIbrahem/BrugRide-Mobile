@@ -7,10 +7,10 @@ import ActionButton from '../../components/ActionButton';
 const CODE_LENGTH = 6;
 
 export default function OTPVerifyScreen({ route }: any) {
-  const { phone, sessionId } = route.params;
+  const { email, sessionId } = route.params;
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
-  const { verifyOTP } = useAuth();
+  const { verifyCode } = useAuth();
 
   const [code, setCode] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [loading, setLoading] = useState(false);
@@ -39,7 +39,7 @@ export default function OTPVerifyScreen({ route }: any) {
   const handleVerify = async (otp: string) => {
     setLoading(true);
     try {
-      await verifyOTP(sessionId, otp);
+      await verifyCode(sessionId, otp, email);
     } catch (e: any) {
       Alert.alert('Invalid code', 'Please check your code and try again.');
       setCode(Array(CODE_LENGTH).fill(''));
@@ -49,14 +49,14 @@ export default function OTPVerifyScreen({ route }: any) {
     }
   };
 
-  const maskedPhone = phone.replace(/(\d{2})(\d+)(\d{2})/, '$1****$3');
+  const maskedEmail = email.replace(/^(..)[^@]*(@.*)$/, '$1***$2');
 
   return (
     <View style={[styles.container, { backgroundColor: c.background }]}>
       <View style={styles.content}>
-        <Text style={[styles.title, { color: c.text }]}>Verify your number</Text>
+        <Text style={[styles.title, { color: c.text }]}>Check your email</Text>
         <Text style={[styles.subtitle, { color: c.textSecondary }]}>
-          Enter the 6-digit code sent to {maskedPhone}
+          Enter the 6-digit code sent to {maskedEmail}
         </Text>
 
         <View style={styles.codeRow}>

@@ -41,7 +41,7 @@ export default function WelcomeScreen({ navigation }: any) {
       <View style={styles.bottom}>
         <ActionButton
           label="Get Started"
-          onPress={() => navigation.navigate('PhoneLogin')}
+          onPress={() => navigation.navigate('EmailLogin')}
           variant="amber"
           style={{ width: '100%', borderRadius: 16, paddingVertical: 18 }}
         />

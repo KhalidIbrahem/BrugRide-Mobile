@@ -5,7 +5,7 @@ import { Colors } from '../constants/theme';
 
 // Auth screens
 import WelcomeScreen from '../screens/auth/WelcomeScreen';
-import PhoneLoginScreen from '../screens/auth/PhoneLoginScreen';
+import EmailLoginScreen from '../screens/auth/PhoneLoginScreen';
 import OTPVerifyScreen from '../screens/auth/OTPVerifyScreen';
 import SetupProfileScreen from '../screens/auth/SetupProfileScreen';
 
@@ -52,7 +52,7 @@ export default function AppNavigator() {
       {!isAuthenticated ? (
         <>
           <Stack.Screen name="Welcome" component={WelcomeScreen} />
-          <Stack.Screen name="PhoneLogin" component={PhoneLoginScreen} />
+          <Stack.Screen name="EmailLogin" component={EmailLoginScreen} />
           <Stack.Screen name="OTPVerify" component={OTPVerifyScreen} />
         </>
       ) : needsProfile ? (

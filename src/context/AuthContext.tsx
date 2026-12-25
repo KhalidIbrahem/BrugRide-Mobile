@@ -7,8 +7,8 @@ type AuthState = {
   isLoading: boolean;
   isAuthenticated: boolean;
   user: User | null;
-  signIn: (phone: string) => Promise<string>;
-  verifyOTP: (sessionId: string, code: string) => Promise<void>;
+  requestCode: (email: string) => Promise<string>;
+  verifyCode: (sessionId: string, code: string, email: string) => Promise<void>;
   updateProfile: (data: Partial<User>) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -33,13 +33,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  const signIn = useCallback(async (phone: string) => {
-    const { sessionId } = await mock.auth.requestOTP(phone);
+  const requestCode = useCallback(async (email: string) => {
+    const { sessionId } = await mock.auth.requestCode(email);
     return sessionId;
   }, []);
 
-  const verifyOTP = useCallback(async (sessionId: string, code: string) => {
-    const { token, user: authUser } = await mock.auth.verifyOTP(sessionId, code);
+  const verifyCode = useCallback(async (sessionId: string, code: string, email: string) => {
+    const { token, user: authUser } = await mock.auth.verifyCode(sessionId, code, email);
     await storage.saveToken(token);
     await storage.saveUser(authUser);
     setUser(authUser);
@@ -63,8 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         isAuthenticated: !!user,
         user,
-        signIn,
-        verifyOTP,
+        requestCode,
+        verifyCode,
         updateProfile,
         signOut,
       }}

@@ -4,7 +4,7 @@ const delay = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const mockUser: User = {
   id: 'u_1',
-  phone: '+32478000000',
+  email: '',
   firstName: '',
   lastName: '',
   rating: 5.0,
@@ -38,15 +38,15 @@ let currentRide: Ride | null = null;
 
 export const mock = {
   auth: {
-    requestOTP: async (phone: string) => {
+    requestCode: async (email: string) => {
       await delay(800);
       return { sessionId: 'sess_' + Date.now() };
     },
 
-    verifyOTP: async (_sessionId: string, code: string) => {
+    verifyCode: async (_sessionId: string, code: string, email: string) => {
       await delay(1000);
       if (code.length < 4) throw new Error('Invalid code');
-      currentUser = { ...mockUser };
+      currentUser = { ...mockUser, email };
       return { token: 'tok_' + Date.now(), user: currentUser };
     },
 

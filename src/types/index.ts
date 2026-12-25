@@ -1,9 +1,9 @@
 export type User = {
   id: string;
-  phone: string;
+  email: string;
   firstName: string;
   lastName: string;
-  email?: string;
+  phone?: string;
   avatarUrl?: string;
   rating: number;
   totalRides: number;
