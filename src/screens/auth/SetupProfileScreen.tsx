@@ -1,8 +1,9 @@
-import { View, Text, TextInput, StyleSheet, useColorScheme, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, StyleSheet, useColorScheme, KeyboardAvoidingView, Platform } from 'react-native';
 import { useState } from 'react';
 import { Colors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import ActionButton from '../../components/ActionButton';
+import { showDialog } from '../../components/Dialog';
 
 export default function SetupProfileScreen() {
   const scheme = useColorScheme();
@@ -16,7 +17,7 @@ export default function SetupProfileScreen() {
 
   const handleSave = async () => {
     if (!firstName.trim()) {
-      Alert.alert('Required', 'Please enter your first name.');
+      showDialog('Required', 'Please enter your first name.');
       return;
     }
     setLoading(true);
@@ -27,7 +28,7 @@ export default function SetupProfileScreen() {
         phone: phone.trim() || undefined,
       });
     } catch (e: any) {
-      Alert.alert('Error', e.message);
+      showDialog("We couldn't save your profile", e.message);
     } finally {
       setLoading(false);
     }
@@ -41,7 +42,7 @@ export default function SetupProfileScreen() {
       <View style={styles.content}>
         <Text style={[styles.title, { color: c.text }]}>Set up your profile</Text>
         <Text style={[styles.subtitle, { color: c.textSecondary }]}>
-          Let your driver know who they're picking up
+          {"Let your driver know who they're picking up"}
         </Text>
 
         <View style={styles.form}>
@@ -83,7 +84,7 @@ export default function SetupProfileScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { flex: 1, padding: 24, justifyContent: 'center' },
+  content: { flex: 1, padding: 24, justifyContent: 'center', width: '100%', maxWidth: 480, alignSelf: 'center' },
   title: { fontSize: 28, fontWeight: '800', marginBottom: 8 },
   subtitle: { fontSize: 16, marginBottom: 32 },
   form: { gap: 12, marginBottom: 32 },

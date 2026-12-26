@@ -7,10 +7,11 @@ import {
   TouchableOpacity,
   ActivityIndicator,
 } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../../constants/theme';
-import { mock } from '../../services/mock';
+import { Colors, TOP_INSET } from '../../constants/theme';
+import { api } from '../../services/api';
 import type { Ride } from '../../types';
 
 export default function RideHistoryScreen({ navigation }: any) {
@@ -19,12 +20,20 @@ export default function RideHistoryScreen({ navigation }: any) {
   const [rides, setRides] = useState<Ride[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    mock.rides.history().then(res => {
-      setRides(res.rides);
-      setLoading(false);
-    });
-  }, []);
+  const [failed, setFailed] = useState(false);
+
+  useFocusEffect(useCallback(() => {
+    api.rides.history()
+      .then((res) => {
+        setRides(res.rides);
+        setFailed(false);
+      })
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
+  }, []));
+
+  // This screen is also the Activity tab, where there is nothing to go back to
+  const isTab = navigation.getState().type === 'tab';
 
   const formatDate = (d: string) => {
     const date = new Date(d);
@@ -42,19 +51,21 @@ export default function RideHistoryScreen({ navigation }: any) {
   return (
     <View style={[styles.container, { backgroundColor: c.background }]}>
       <View style={[styles.header, { borderBottomColor: c.border }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={c.text} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: c.text }]}>Ride History</Text>
+        {isTab ? <View style={{ width: 24 }} /> : (
+          <TouchableOpacity onPress={() => navigation.goBack()} accessibilityLabel="Back">
+            <Ionicons name="arrow-back" size={24} color={c.text} />
+          </TouchableOpacity>
+        )}
+        <Text style={[styles.headerTitle, { color: c.text }]}>Your rides</Text>
         <View style={{ width: 24 }} />
       </View>
 
       {rides.length === 0 ? (
         <View style={styles.empty}>
           <Ionicons name="car-outline" size={64} color={c.border} />
-          <Text style={[styles.emptyTitle, { color: c.text }]}>No rides yet</Text>
+          <Text style={[styles.emptyTitle, { color: c.text }]}>{failed ? "We couldn't load your rides" : 'No rides yet'}</Text>
           <Text style={[styles.emptyText, { color: c.textSecondary }]}>
-            Your completed rides will appear here
+            {failed ? 'Check your connection and open this page again.' : 'Your rides will appear here'}
           </Text>
         </View>
       ) : (
@@ -63,13 +74,10 @@ export default function RideHistoryScreen({ navigation }: any) {
           keyExtractor={item => item.id}
           contentContainerStyle={{ padding: 20 }}
           renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[styles.rideCard, { backgroundColor: c.card, borderColor: c.border }]}
-              activeOpacity={0.7}
-            >
+            <View style={[styles.rideCard, { backgroundColor: c.card, borderColor: c.border }]}>
               <View style={styles.rideHeader}>
                 <Text style={[styles.rideDate, { color: c.textSecondary }]}>
-                  {formatDate(item.createdAt)}
+                  {formatDate(item.createdAt)}{item.status === 'cancelled' ? ' · Cancelled' : item.status !== 'completed' ? ' · In progress' : ''}
                 </Text>
                 <Text style={[styles.rideFare, { color: c.text }]}>
                   €{item.fare.toFixed(2)}
@@ -100,7 +108,7 @@ export default function RideHistoryScreen({ navigation }: any) {
                   </View>
                 )}
               </View>
-            </TouchableOpacity>
+            </View>
           )}
         />
       )}
@@ -114,7 +122,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 60,
+    paddingTop: TOP_INSET,
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,

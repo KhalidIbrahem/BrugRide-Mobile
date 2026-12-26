@@ -1,61 +1,52 @@
 import * as ExpoLocation from 'expo-location';
 import { Platform } from 'react-native';
+import { api } from './api';
 
 export type Coords = { latitude: number; longitude: number };
 
-const BRUGES_CENTER: Coords = { latitude: 51.2093, longitude: 3.2247 };
-
-export async function requestPermission(): Promise<boolean> {
-  if (Platform.OS === 'web') return true;
-  const { status } = await ExpoLocation.requestForegroundPermissionsAsync();
-  return status === 'granted';
+function webPosition(): Promise<Coords | null> {
+  return new Promise((resolve) => {
+    // The browser's own timeout does not cover the time a permission question stays unanswered
+    setTimeout(() => resolve(null), 20_000);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      resolve(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 }
+    );
+  });
 }
 
-export async function getCurrentLocation(): Promise<Coords> {
-  if (Platform.OS === 'web') {
-    return BRUGES_CENTER;
-  }
+/** The customer's position, or null when it is unavailable or not allowed. Never a made-up place. */
+export async function getCurrentLocation(): Promise<Coords | null> {
+  if (Platform.OS === 'web') return webPosition();
 
   try {
-    const hasPermission = await requestPermission();
-    if (!hasPermission) return BRUGES_CENTER;
-
-    const location = await ExpoLocation.getCurrentPositionAsync({
-      accuracy: ExpoLocation.Accuracy.Balanced,
-    });
-    return {
-      latitude: location.coords.latitude,
-      longitude: location.coords.longitude,
-    };
+    const { status } = await ExpoLocation.requestForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const location = await ExpoLocation.getCurrentPositionAsync({ accuracy: ExpoLocation.Accuracy.High });
+    return { latitude: location.coords.latitude, longitude: location.coords.longitude };
   } catch {
-    return BRUGES_CENTER;
+    return null;
   }
 }
 
 export async function reverseGeocode(coords: Coords): Promise<string> {
-  if (Platform.OS === 'web') {
-    return 'Markt 1, 8000 Brugge';
+  try {
+    const { address } = await api.geo.reverse(coords.latitude, coords.longitude);
+    if (address) return address;
+  } catch {}
+
+  if (Platform.OS !== 'web') {
+    try {
+      const [r] = await ExpoLocation.reverseGeocodeAsync(coords);
+      const parts = r ? [r.street, r.streetNumber, r.postalCode, r.city].filter(Boolean) : [];
+      if (parts.length) return parts.join(', ');
+    } catch {}
   }
 
-  try {
-    const results = await ExpoLocation.reverseGeocodeAsync(coords);
-    if (results.length > 0) {
-      const r = results[0];
-      const parts = [r.street, r.streetNumber, r.postalCode, r.city].filter(Boolean);
-      return parts.join(', ') || 'Unknown location';
-    }
-  } catch {}
-  return 'Unknown location';
-}
-
-export function getDistanceKm(a: Coords, b: Coords): number {
-  const R = 6371;
-  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
-  const dLng = ((b.longitude - a.longitude) * Math.PI) / 180;
-  const x =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((a.latitude * Math.PI) / 180) *
-      Math.cos((b.latitude * Math.PI) / 180) *
-      Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  return `Current location (${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)})`;
 }

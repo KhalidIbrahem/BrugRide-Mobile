@@ -6,12 +6,14 @@ import {
   useColorScheme,
   TouchableOpacity,
   FlatList,
-  Alert,
+  Linking,
 } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../../constants/theme';
-import { mock } from '../../services/mock';
+import { Colors, TOP_INSET } from '../../constants/theme';
+import { api } from '../../services/api';
+import { showDialog } from '../../components/Dialog';
 import type { EmergencyContact } from '../../types';
 
 export default function EmergencyContactsScreen({ navigation }: any) {
@@ -22,15 +24,22 @@ export default function EmergencyContactsScreen({ navigation }: any) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
 
-  const load = () => mock.safety.getContacts().then(setContacts);
-  useEffect(() => { load(); }, []);
+  const load = useCallback(() => {
+    api.safety.getContacts().then(setContacts).catch(() => {});
+  }, []);
+  useFocusEffect(load);
 
   const handleAdd = async () => {
     if (!name.trim() || !phone.trim()) {
-      Alert.alert('Required', 'Please enter both name and phone.');
+      showDialog('Name and phone number needed', 'Please enter both.');
       return;
     }
-    await mock.safety.addContact({ name: name.trim(), phone: phone.trim() });
+    try {
+      await api.safety.addContact({ name: name.trim(), phone: phone.trim() });
+    } catch (e: any) {
+      showDialog("We couldn't save this contact", e.message);
+      return;
+    }
     setName('');
     setPhone('');
     setShowForm(false);
@@ -38,9 +47,9 @@ export default function EmergencyContactsScreen({ navigation }: any) {
   };
 
   const handleRemove = (contact: EmergencyContact) => {
-    Alert.alert('Remove Contact', `Remove ${contact.name}?`, [
+    showDialog(`Remove ${contact.name}?`, undefined, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: async () => { await mock.safety.removeContact(contact.id); load(); } },
+      { text: 'Remove', style: 'destructive', onPress: async () => { await api.safety.removeContact(contact.id).catch(() => {}); load(); } },
     ]);
   };
 
@@ -57,7 +66,7 @@ export default function EmergencyContactsScreen({ navigation }: any) {
       <View style={styles.info}>
         <Ionicons name="information-circle" size={20} color={Colors.amber} />
         <Text style={[styles.infoText, { color: c.textSecondary }]}>
-          These contacts will be notified when you use the SOS feature or share a trip.
+          Keep the people you trust close. The app does not message them for you: tap a contact to call.
         </Text>
       </View>
 
@@ -74,7 +83,10 @@ export default function EmergencyContactsScreen({ navigation }: any) {
               <Text style={[styles.contactName, { color: c.text }]}>{item.name}</Text>
               <Text style={[styles.contactPhone, { color: c.textSecondary }]}>{item.phone}</Text>
             </View>
-            <TouchableOpacity onPress={() => handleRemove(item)}>
+            <TouchableOpacity onPress={() => Linking.openURL(`tel:${item.phone}`)} accessibilityLabel={`Call ${item.name}`} hitSlop={8} style={{ marginRight: 12 }}>
+              <Ionicons name="call" size={20} color={Colors.amber} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleRemove(item)} accessibilityLabel={`Remove ${item.name}`} hitSlop={8}>
               <Ionicons name="trash-outline" size={20} color="#ef4444" />
             </TouchableOpacity>
           </View>
@@ -130,7 +142,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 60,
+    paddingTop: TOP_INSET,
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,

@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, useColorScheme, TouchableOpacity, ScrollView, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../../constants/theme';
+import { Colors, TOP_INSET } from '../../constants/theme';
 
 export default function SafetyScreen({ navigation }: any) {
   const scheme = useColorScheme();
@@ -9,33 +9,28 @@ export default function SafetyScreen({ navigation }: any) {
   const features = [
     {
       icon: 'shield-checkmark' as const,
-      title: 'Verified Drivers',
-      desc: 'All drivers pass background checks and are licensed professionals.',
+      title: 'Licensed taxi operator',
+      desc: 'BrugRide is a licensed Flemish taxi operator.',
     },
     {
-      icon: 'location' as const,
-      title: 'Real-time GPS Tracking',
-      desc: 'Share your live trip with trusted contacts at any time.',
+      icon: 'share-social' as const,
+      title: 'Share your trip',
+      desc: 'Send your route, driver and number plate to someone you trust during a ride.',
     },
     {
       icon: 'call' as const,
-      title: 'Emergency SOS',
-      desc: 'One-tap access to emergency services (112) during any ride.',
+      title: 'Emergency call',
+      desc: 'Call the emergency services (112) from the ride screen at any time.',
     },
     {
       icon: 'star' as const,
-      title: 'Two-way Ratings',
-      desc: 'Rate your driver and get rated. Accounts below threshold are reviewed.',
-    },
-    {
-      icon: 'lock-closed' as const,
-      title: 'Secure Payments',
-      desc: 'All transactions are encrypted. We never store full card details.',
+      title: 'Rate every ride',
+      desc: 'Tell us how your ride went when it ends.',
     },
     {
       icon: 'car' as const,
-      title: 'Trip Verification',
-      desc: 'Verify your driver\'s name, photo, vehicle, and license plate before entering.',
+      title: 'Check your car',
+      desc: 'Before you get in, check that the driver, car and number plate match the app.',
     },
   ];
 
@@ -52,7 +47,7 @@ export default function SafetyScreen({ navigation }: any) {
       <View style={styles.content}>
         <Text style={[styles.title, { color: c.text }]}>Your safety comes first</Text>
         <Text style={[styles.subtitle, { color: c.textSecondary }]}>
-          Every ride is backed by safety features designed to protect you.
+          What the app gives you during a ride.
         </Text>
 
         {features.map((f, i) => (
@@ -86,7 +81,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 60,
+    paddingTop: TOP_INSET,
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,

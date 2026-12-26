@@ -1,8 +1,11 @@
-import { View, Text, TextInput, StyleSheet, useColorScheme, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, StyleSheet, useColorScheme, KeyboardAvoidingView, Platform } from 'react-native';
 import { useState } from 'react';
 import { Colors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import ActionButton from '../../components/ActionButton';
+import { showDialog } from '../../components/Dialog';
+
+const isValidEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 export default function EmailLoginScreen({ navigation }: any) {
   const scheme = useColorScheme();
@@ -12,20 +15,19 @@ export default function EmailLoginScreen({ navigation }: any) {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const isValidEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
-
   const handleSend = async () => {
+    if (loading) return;
     const trimmed = email.trim().toLowerCase();
     if (!isValidEmail(trimmed)) {
-      Alert.alert('Invalid email', 'Please enter a valid email address.');
+      showDialog('Check your email address', 'Please enter a valid email address.');
       return;
     }
     setLoading(true);
     try {
-      const sessionId = await requestCode(trimmed);
-      navigation.navigate('OTPVerify', { email: trimmed, sessionId });
+      const { sessionId, delivery } = await requestCode(trimmed);
+      navigation.navigate('OTPVerify', { email: trimmed, sessionId, delivery });
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to send verification code');
+      showDialog("We couldn't send your code", e.message);
     } finally {
       setLoading(false);
     }
@@ -39,7 +41,7 @@ export default function EmailLoginScreen({ navigation }: any) {
       <View style={styles.content}>
         <Text style={[styles.title, { color: c.text }]}>Enter your email</Text>
         <Text style={[styles.subtitle, { color: c.textSecondary }]}>
-          We'll send you a verification code
+          {"We'll email you a 6-digit code to sign in. No password needed."}
         </Text>
 
         <TextInput
@@ -47,10 +49,14 @@ export default function EmailLoginScreen({ navigation }: any) {
           placeholder="your@email.com"
           placeholderTextColor={c.textSecondary}
           keyboardType="email-address"
+          autoComplete="email"
+          textContentType="emailAddress"
           autoCapitalize="none"
           autoCorrect={false}
           value={email}
           onChangeText={setEmail}
+          onSubmitEditing={handleSend}
+          returnKeyType="go"
           autoFocus
         />
 
@@ -67,9 +73,9 @@ export default function EmailLoginScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { flex: 1, padding: 24, justifyContent: 'center' },
+  content: { flex: 1, padding: 24, justifyContent: 'center', width: '100%', maxWidth: 480, alignSelf: 'center' },
   title: { fontSize: 28, fontWeight: '800', marginBottom: 8 },
-  subtitle: { fontSize: 16, marginBottom: 32 },
+  subtitle: { fontSize: 16, marginBottom: 32, lineHeight: 24 },
   input: {
     padding: 16,
     borderRadius: 16,

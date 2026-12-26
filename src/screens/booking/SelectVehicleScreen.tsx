@@ -6,14 +6,16 @@ import {
   TouchableOpacity,
   ActivityIndicator,
 } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../../constants/theme';
+import { Colors, TOP_INSET } from '../../constants/theme';
 import { useRide } from '../../context/RideContext';
-import { vehicles, CURRENCY } from '../../constants/vehicles';
-import { mock } from '../../services/mock';
+import { vehicles } from '../../constants/vehicles';
+import { api } from '../../services/api';
 import type { VehicleType, PaymentMethod } from '../../types';
 import ActionButton from '../../components/ActionButton';
+import { showDialog } from '../../components/Dialog';
 
 export default function SelectVehicleScreen({ navigation }: any) {
   const scheme = useColorScheme();
@@ -21,31 +23,33 @@ export default function SelectVehicleScreen({ navigation }: any) {
   const {
     pickup, dropoff, selectedVehicle, setSelectedVehicle,
     estimate, isEstimating, fetchEstimate,
-    bookRide, isBooking,
+    bookRide, isBooking, isDemo,
   } = useRide();
 
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-  const [selectedPayment, setSelectedPayment] = useState<PaymentMethod | null>(null);
+  const [payment, setPayment] = useState<PaymentMethod | null>(null);
 
   useEffect(() => {
     fetchEstimate();
-    mock.payments.list().then(pms => {
-      setPaymentMethods(pms);
-      setSelectedPayment(pms.find(p => p.isDefault) || pms[0] || null);
-    });
-  }, []);
+  }, [fetchEstimate]);
+
+  useFocusEffect(useCallback(() => {
+    api.payments.list()
+      .then((methods) => setPayment(methods.find((p) => p.isDefault) || methods[0] || null))
+      .catch(() => {});
+  }, []));
 
   const handleBook = async () => {
-    if (!selectedPayment) return;
+    if (isBooking || !estimate) return;
     try {
-      const ride = await bookRide(selectedPayment);
-      navigation.replace('RideTracking');
-    } catch {}
+      await bookRide(payment);
+      navigation.reset({ index: 1, routes: [{ name: 'Main' }, { name: 'RideTracking' }] });
+    } catch (e: any) {
+      showDialog("We couldn't book your ride", e.message);
+    }
   };
 
   const getFare = (type: VehicleType) => {
-    if (!estimate) return '--';
-    const fare = estimate.fares[type];
+    const fare = estimate?.fares[type];
     return fare ? `€${fare.toFixed(2)}` : '--';
   };
 
@@ -53,7 +57,7 @@ export default function SelectVehicleScreen({ navigation }: any) {
     <View style={[styles.container, { backgroundColor: c.background }]}>
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: c.border }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity onPress={() => navigation.goBack()} accessibilityLabel="Back">
           <Ionicons name="arrow-back" size={24} color={c.text} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: c.text }]}>Choose your ride</Text>
@@ -77,7 +81,7 @@ export default function SelectVehicleScreen({ navigation }: any) {
         </View>
         {estimate && (
           <Text style={[styles.routeInfo, { color: c.textSecondary }]}>
-            {estimate.distance} km · ~{estimate.duration} min
+            About {estimate.distance} km · {estimate.duration} min
           </Text>
         )}
       </View>
@@ -87,6 +91,13 @@ export default function SelectVehicleScreen({ navigation }: any) {
         <View style={styles.loading}>
           <ActivityIndicator size="large" color={Colors.amber} />
           <Text style={[styles.loadingText, { color: c.textSecondary }]}>Calculating fares...</Text>
+        </View>
+      ) : !estimate ? (
+        <View style={styles.loading}>
+          <Text style={[styles.loadingText, { color: c.textSecondary, textAlign: 'center' }]}>
+            {"We couldn't calculate the fare."}
+          </Text>
+          <ActionButton label="Try again" onPress={fetchEstimate} variant="secondary" />
         </View>
       ) : (
         <View style={styles.vehicleList}>
@@ -104,6 +115,7 @@ export default function SelectVehicleScreen({ navigation }: any) {
                 ]}
                 onPress={() => setSelectedVehicle(v.type)}
                 activeOpacity={0.7}
+                accessibilityState={{ selected }}
               >
                 <Ionicons
                   name={v.icon as any}
@@ -113,7 +125,7 @@ export default function SelectVehicleScreen({ navigation }: any) {
                 <View style={styles.vehicleInfo}>
                   <Text style={[styles.vehicleName, { color: c.text }]}>{v.name}</Text>
                   <Text style={[styles.vehicleDesc, { color: c.textSecondary }]}>
-                    {v.description} · {v.eta} min
+                    {v.description} · {v.capacity} seats
                   </Text>
                 </View>
                 <Text style={[styles.vehiclePrice, { color: selected ? Colors.amber : c.text }]}>
@@ -122,32 +134,32 @@ export default function SelectVehicleScreen({ navigation }: any) {
               </TouchableOpacity>
             );
           })}
+          <Text style={[styles.note, { color: c.textSecondary }]}>Prices are estimates.</Text>
         </View>
       )}
 
       {/* Payment & Book */}
-      <View style={[styles.bottomBar, { borderTopColor: c.border }]}>
-        <TouchableOpacity
-          style={[styles.paymentSelector, { backgroundColor: c.surface }]}
-          onPress={() => navigation.navigate('PaymentMethods')}
-        >
-          <Ionicons
-            name={selectedPayment?.type === 'cash' ? 'cash' : 'card'}
-            size={18}
-            color={Colors.amber}
-          />
-          <Text style={[styles.paymentLabel, { color: c.text }]}>
-            {selectedPayment?.label || 'Add payment'}
-          </Text>
-          <Ionicons name="chevron-forward" size={16} color={c.textSecondary} />
-        </TouchableOpacity>
+      <View style={[styles.bottom, { borderTopColor: c.border }]}>
+        {isDemo && (
+          <Text style={styles.demo}>Demo mode: this books a simulated trip. No real taxi will be sent.</Text>
+        )}
+        <View style={styles.bottomBar}>
+          <TouchableOpacity
+            style={[styles.paymentSelector, { backgroundColor: c.surface }]}
+            onPress={() => navigation.navigate('PaymentMethods')}
+          >
+            <Ionicons name={payment?.type === 'card' ? 'card' : 'cash'} size={18} color={Colors.amber} />
+            <Text style={[styles.paymentLabel, { color: c.text }]}>{payment?.label || 'Cash'}</Text>
+            <Ionicons name="chevron-forward" size={16} color={c.textSecondary} />
+          </TouchableOpacity>
 
-        <ActionButton
-          label={isBooking ? 'Booking...' : `Book ${vehicles.find(v => v.type === selectedVehicle)?.name || 'Ride'}`}
-          onPress={handleBook}
-          variant="amber"
-          style={{ flex: 1, borderRadius: 16, paddingVertical: 18 }}
-        />
+          <ActionButton
+            label={isBooking ? 'Booking...' : `Book ${vehicles.find((v) => v.type === selectedVehicle)?.name.replace('BrugRide ', '') || 'ride'}`}
+            onPress={handleBook}
+            variant="amber"
+            style={{ flex: 1, borderRadius: 16, paddingVertical: 18, paddingHorizontal: 12, opacity: estimate ? 1 : 0.5 }}
+          />
+        </View>
       </View>
     </View>
   );
@@ -159,7 +171,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 60,
+    paddingTop: TOP_INSET,
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,
@@ -175,7 +187,7 @@ const styles = StyleSheet.create({
   routeText: { flex: 1, fontSize: 15, fontWeight: '500' },
   routeLine: { borderLeftWidth: 2, height: 20, marginLeft: 4, marginVertical: 2 },
   routeInfo: { fontSize: 13, marginTop: 12, textAlign: 'center' },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
   loadingText: { fontSize: 15 },
   vehicleList: { flex: 1, paddingHorizontal: 20, gap: 12 },
   vehicleCard: {
@@ -190,13 +202,10 @@ const styles = StyleSheet.create({
   vehicleName: { fontSize: 16, fontWeight: '700' },
   vehicleDesc: { fontSize: 13, marginTop: 2 },
   vehiclePrice: { fontSize: 18, fontWeight: '800' },
-  bottomBar: {
-    flexDirection: 'row',
-    padding: 20,
-    gap: 12,
-    borderTopWidth: 1,
-    alignItems: 'center',
-  },
+  note: { fontSize: 13, textAlign: 'center' },
+  bottom: { padding: 20, gap: 12, borderTopWidth: 1 },
+  demo: { color: '#b45309', backgroundColor: '#fef3c7', padding: 10, borderRadius: 10, fontSize: 13, textAlign: 'center' },
+  bottomBar: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   paymentSelector: {
     flexDirection: 'row',
     alignItems: 'center',

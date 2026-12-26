@@ -1,7 +1,13 @@
-import { View, Text, StyleSheet, useColorScheme } from 'react-native';
+import { View, Text, Image, StyleSheet, useColorScheme } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Colors } from '../../constants/theme';
 import ActionButton from '../../components/ActionButton';
+
+const steps = [
+  { step: '1', title: 'Request', desc: 'Tell us where you are going' },
+  { step: '2', title: 'Ride', desc: 'Your driver picks you up' },
+  { step: '3', title: 'Arrive', desc: 'Pay at the end of the ride' },
+];
 
 export default function WelcomeScreen({ navigation }: any) {
   const scheme = useColorScheme();
@@ -12,23 +18,20 @@ export default function WelcomeScreen({ navigation }: any) {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
 
       <View style={styles.logoSection}>
+        <View style={styles.mark}>
+          <Image source={require('../../../assets/brand/mark.png')} style={styles.markImage} resizeMode="contain" />
+        </View>
         <Text style={[styles.logo, { color: c.text }]}>
           Brug<Text style={{ color: Colors.amber }}>Ride</Text>
         </Text>
-        <Text style={[styles.tagline, { color: c.textSecondary }]}>
-          Your ride through the heart of Bruges
-        </Text>
+        <Text style={[styles.tagline, { color: c.textSecondary }]}>Taxi & chauffeur in Bruges</Text>
       </View>
 
       <View style={styles.features}>
-        {[
-          { icon: '1', title: 'Request', desc: 'Book a ride in seconds' },
-          { icon: '2', title: 'Ride', desc: 'Get picked up by a pro driver' },
-          { icon: '3', title: 'Arrive', desc: 'Reach your destination safely' },
-        ].map((f, i) => (
-          <View key={i} style={styles.featureRow}>
+        {steps.map((f) => (
+          <View key={f.step} style={styles.featureRow}>
             <View style={styles.featureIcon}>
-              <Text style={styles.featureIconText}>{f.icon}</Text>
+              <Text style={styles.featureIconText}>{f.step}</Text>
             </View>
             <View style={styles.featureContent}>
               <Text style={[styles.featureTitle, { color: c.text }]}>{f.title}</Text>
@@ -45,9 +48,6 @@ export default function WelcomeScreen({ navigation }: any) {
           variant="amber"
           style={{ width: '100%', borderRadius: 16, paddingVertical: 18 }}
         />
-        <Text style={[styles.terms, { color: c.textSecondary }]}>
-          By continuing, you agree to our Terms of Service and Privacy Policy
-        </Text>
       </View>
     </View>
   );
@@ -56,7 +56,17 @@ export default function WelcomeScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 24 },
   logoSection: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  logo: { fontSize: 48, fontWeight: '900', letterSpacing: -2 },
+  mark: {
+    width: 96,
+    height: 96,
+    borderRadius: 24,
+    backgroundColor: '#090A0D',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  markImage: { width: 60, height: 60 },
+  logo: { fontSize: 44, fontWeight: '900', letterSpacing: -2 },
   tagline: { fontSize: 16, marginTop: 8 },
   features: { flex: 1, justifyContent: 'center', gap: 24 },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
@@ -73,5 +83,4 @@ const styles = StyleSheet.create({
   featureTitle: { fontSize: 18, fontWeight: '700' },
   featureDesc: { fontSize: 14, marginTop: 2 },
   bottom: { paddingBottom: 16, alignItems: 'center' },
-  terms: { fontSize: 12, textAlign: 'center', marginTop: 16, lineHeight: 18 },
 });

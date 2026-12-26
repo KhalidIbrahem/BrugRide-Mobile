@@ -5,7 +5,7 @@ import { Colors } from '../constants/theme';
 
 // Auth screens
 import WelcomeScreen from '../screens/auth/WelcomeScreen';
-import EmailLoginScreen from '../screens/auth/PhoneLoginScreen';
+import EmailLoginScreen from '../screens/auth/EmailLoginScreen';
 import OTPVerifyScreen from '../screens/auth/OTPVerifyScreen';
 import SetupProfileScreen from '../screens/auth/SetupProfileScreen';
 

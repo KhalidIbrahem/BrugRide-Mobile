@@ -10,13 +10,12 @@ export default function RideCompletedScreen({ navigation }: any) {
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
   const { currentRide, rateRide, reset } = useRide();
   const [rating, setRating] = useState(0);
-  const [submitted, setSubmitted] = useState(false);
 
   const handleDone = async () => {
     if (rating > 0) {
-      await rateRide(rating);
+      // A rating that fails to save should not keep the customer on this screen
+      await rateRide(rating).catch(() => {});
     }
-    setSubmitted(true);
     reset();
     navigation.popToTop();
   };
@@ -52,7 +51,7 @@ export default function RideCompletedScreen({ navigation }: any) {
           </View>
           <View style={styles.fareDetail}>
             <Text style={{ color: c.textSecondary }}>Duration</Text>
-            <Text style={{ color: c.text, fontWeight: '600' }}>~{currentRide.duration} min</Text>
+            <Text style={{ color: c.text, fontWeight: '600' }}>About {currentRide.duration} min</Text>
           </View>
           <View style={styles.fareDetail}>
             <Text style={{ color: c.textSecondary }}>Payment</Text>
@@ -68,7 +67,7 @@ export default function RideCompletedScreen({ navigation }: any) {
             </Text>
             <View style={styles.stars}>
               {[1, 2, 3, 4, 5].map((star) => (
-                <TouchableOpacity key={star} onPress={() => setRating(star)}>
+                <TouchableOpacity key={star} onPress={() => setRating(star)} accessibilityLabel={`${star} star${star > 1 ? 's' : ''}`}>
                   <Ionicons
                     name={star <= rating ? 'star' : 'star-outline'}
                     size={40}

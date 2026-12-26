@@ -1,48 +1,78 @@
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   useColorScheme,
   TouchableOpacity,
   ActivityIndicator,
 } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { Colors } from '../constants/theme';
+import { Colors, TOP_INSET } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
-import { useRide } from '../context/RideContext';
+import { isActiveRide, useRide } from '../context/RideContext';
 import { getCurrentLocation, reverseGeocode } from '../services/location';
+import { api } from '../services/api';
+import type { Location, SavedPlace } from '../types';
+
+const greeting = () => {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+};
+
+/** Where the customer is now, with its address, or null when the phone cannot or may not tell. */
+async function findPickup(): Promise<Location | null> {
+  const coords = await getCurrentLocation();
+  return coords ? { ...coords, address: await reverseGeocode(coords) } : null;
+}
 
 export default function HomeScreen({ navigation }: any) {
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
   const { user } = useAuth();
-  const { setPickup, currentRide } = useRide();
-  const [loadingLocation, setLoadingLocation] = useState(true);
-  const [currentAddress, setCurrentAddress] = useState('Locating...');
+  const { pickup, setPickup, setDropoff, currentRide } = useRide();
+  const [locating, setLocating] = useState(true);
+  const [places, setPlaces] = useState<SavedPlace[]>([]);
 
   useEffect(() => {
-    (async () => {
-      const coords = await getCurrentLocation();
-      const address = await reverseGeocode(coords);
-      setCurrentAddress(address);
-      setPickup({ ...coords, address });
-      setLoadingLocation(false);
-    })();
-  }, []);
+    let cancelled = false;
+    findPickup().then((found) => {
+      if (cancelled) return;
+      if (found) setPickup(found);
+      setLocating(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [setPickup]);
 
-  useEffect(() => {
-    if (currentRide && currentRide.status !== 'completed' && currentRide.status !== 'cancelled') {
-      navigation.navigate('RideTracking');
+  const locateAgain = async () => {
+    setLocating(true);
+    const found = await findPickup();
+    if (found) setPickup(found);
+    setLocating(false);
+  };
+
+  useFocusEffect(useCallback(() => {
+    api.places.list().then(setPlaces).catch(() => {});
+  }, []));
+
+  const activeRide = isActiveRide(currentRide) ? currentRide : null;
+
+  // Home and Work go straight to the price when the place is saved, otherwise to where it can be added
+  const goToSaved = (icon: SavedPlace['icon']) => {
+    const place = places.find((p) => p.icon === icon);
+    if (!place) {
+      navigation.navigate('SavedPlaces');
+      return;
     }
-  }, [currentRide]);
-
-  const greeting = () => {
-    const h = new Date().getHours();
-    if (h < 12) return 'Good morning';
-    if (h < 18) return 'Good afternoon';
-    return 'Good evening';
+    setDropoff({ ...place.location, name: place.name });
+    navigation.navigate(pickup ? 'SelectVehicle' : 'SelectDestination');
   };
 
   return (
@@ -62,50 +92,76 @@ export default function HomeScreen({ navigation }: any) {
         <TouchableOpacity
           style={[styles.profileBtn, { backgroundColor: c.surface }]}
           onPress={() => navigation.navigate('ProfileTab')}
+          accessibilityLabel="Account"
         >
           <Ionicons name="person" size={20} color={c.text} />
         </TouchableOpacity>
       </View>
 
-      {/* Map placeholder */}
-      <View style={[styles.mapArea, { backgroundColor: c.surface }]}>
-        <Ionicons name="map" size={80} color={c.border} />
-        <Text style={[styles.mapText, { color: c.textSecondary }]}>
-          {loadingLocation ? 'Getting your location...' : 'Map View'}
-        </Text>
-        {loadingLocation && <ActivityIndicator color={Colors.amber} style={{ marginTop: 12 }} />}
+      {/* Brand panel */}
+      <View style={styles.brandArea}>
+        <Image source={require('../../assets/brand/mark.png')} style={styles.brandMark} resizeMode="contain" />
+        <Text style={styles.brandText}>Taxi & chauffeur in Bruges</Text>
       </View>
 
       {/* Bottom card */}
       <View style={[styles.bottomCard, { backgroundColor: c.card, borderColor: c.border }]}>
-        {/* Current location */}
-        <View style={styles.locationRow}>
-          <View style={[styles.locationDot, { backgroundColor: Colors.amber }]} />
-          <View style={styles.locationTextContainer}>
-            <Text style={[styles.locationLabel, { color: c.textSecondary }]}>Your location</Text>
-            <Text style={[styles.locationAddress, { color: c.text }]} numberOfLines={1}>
-              {currentAddress}
-            </Text>
-          </View>
-        </View>
+        {activeRide ? (
+          <TouchableOpacity
+            style={[styles.activeRide, { borderColor: Colors.amber, backgroundColor: Colors.amberLight }]}
+            onPress={() => navigation.navigate('RideTracking')}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="car" size={24} color={Colors.amber} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.activeTitle, { color: c.text }]}>You have a ride in progress</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 14 }} numberOfLines={1}>
+                To {activeRide.dropoff.address}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={c.textSecondary} />
+          </TouchableOpacity>
+        ) : (
+          <>
+            {/* Pickup */}
+            <View style={styles.locationRow}>
+              <View style={[styles.locationDot, { backgroundColor: Colors.amber }]} />
+              <View style={styles.locationTextContainer}>
+                <Text style={[styles.locationLabel, { color: c.textSecondary }]}>Pickup</Text>
+                <Text style={[styles.locationAddress, { color: c.text }]} numberOfLines={1}>
+                  {locating ? 'Finding your location...' : pickup?.address || "We couldn't find your location"}
+                </Text>
+              </View>
+              {locating ? (
+                <ActivityIndicator color={Colors.amber} />
+              ) : (
+                <TouchableOpacity onPress={locateAgain} accessibilityLabel="Use my current location" hitSlop={12}>
+                  <Ionicons name="locate" size={22} color={Colors.amber} />
+                </TouchableOpacity>
+              )}
+            </View>
 
-        {/* Where to? */}
-        <TouchableOpacity
-          style={[styles.whereToButton, { backgroundColor: c.surface }]}
-          onPress={() => navigation.navigate('SelectDestination')}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="search" size={20} color={c.textSecondary} />
-          <Text style={[styles.whereToText, { color: c.textSecondary }]}>Where to?</Text>
-        </TouchableOpacity>
+            {/* Where to? */}
+            <TouchableOpacity
+              style={[styles.whereToButton, { backgroundColor: c.surface }]}
+              onPress={() => navigation.navigate('SelectDestination')}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="search" size={20} color={c.textSecondary} />
+              <Text style={[styles.whereToText, { color: c.textSecondary }]}>
+                {pickup || locating ? 'Where to?' : 'Enter your pickup address'}
+              </Text>
+            </TouchableOpacity>
 
-        {/* Quick destinations */}
-        <View style={styles.quickRow}>
-          <QuickButton icon="home" label="Home" colors={c} onPress={() => navigation.navigate('SelectDestination')} />
-          <QuickButton icon="briefcase" label="Work" colors={c} onPress={() => navigation.navigate('SelectDestination')} />
-          <QuickButton icon="airplane" label="Airport" colors={c} onPress={() => navigation.navigate('SelectDestination')} />
-          <QuickButton icon="time" label="Recent" colors={c} onPress={() => navigation.navigate('RideHistory')} />
-        </View>
+            {/* Shortcuts */}
+            <View style={styles.quickRow}>
+              <QuickButton icon="home" label="Home" colors={c} onPress={() => goToSaved('home')} />
+              <QuickButton icon="briefcase" label="Work" colors={c} onPress={() => goToSaved('briefcase')} />
+              <QuickButton icon="bookmark" label="Saved" colors={c} onPress={() => navigation.navigate('SavedPlaces')} />
+              <QuickButton icon="time" label="Rides" colors={c} onPress={() => navigation.navigate('RideHistory')} />
+            </View>
+          </>
+        )}
       </View>
     </View>
   );
@@ -134,7 +190,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 24,
-    paddingTop: 60,
+    paddingTop: TOP_INSET,
     paddingBottom: 16,
     borderBottomWidth: 1,
   },
@@ -147,19 +203,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mapArea: {
+  brandArea: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#090A0D',
+    minHeight: 120,
   },
-  mapText: { fontSize: 16, marginTop: 12 },
+  brandMark: { width: 84, height: 84 },
+  brandText: { color: '#a3a3a3', fontSize: 14, marginTop: 14, letterSpacing: 1 },
   bottomCard: {
     padding: 24,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
     borderTopWidth: 1,
     gap: 16,
   },
+  activeRide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 2,
+  },
+  activeTitle: { fontSize: 16, fontWeight: '700', marginBottom: 2 },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   locationDot: { width: 10, height: 10, borderRadius: 5 },
   locationTextContainer: { flex: 1 },

@@ -1,10 +1,10 @@
-import { View, Text, TextInput, StyleSheet, useColorScheme, Alert } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, useColorScheme } from 'react-native';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { TouchableOpacity } from 'react-native';
-import { Colors } from '../../constants/theme';
+import { Colors, TOP_INSET } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import ActionButton from '../../components/ActionButton';
+import { showDialog } from '../../components/Dialog';
 
 export default function EditProfileScreen({ navigation }: any) {
   const scheme = useColorScheme();
@@ -18,7 +18,7 @@ export default function EditProfileScreen({ navigation }: any) {
 
   const handleSave = async () => {
     if (!firstName.trim()) {
-      Alert.alert('Required', 'First name is required.');
+      showDialog('Required', 'First name is required.');
       return;
     }
     setLoading(true);
@@ -26,7 +26,7 @@ export default function EditProfileScreen({ navigation }: any) {
       await updateProfile({ firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim() || undefined });
       navigation.goBack();
     } catch (e: any) {
-      Alert.alert('Error', e.message);
+      showDialog("We couldn't save your profile", e.message);
     } finally {
       setLoading(false);
     }
@@ -72,7 +72,7 @@ export default function EditProfileScreen({ navigation }: any) {
             value={phone}
             onChangeText={setPhone}
             keyboardType="phone-pad"
-            placeholder="+1 234 567 890"
+            placeholder="+32 470 12 34 56"
             placeholderTextColor={c.textSecondary}
           />
         </View>
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 60,
+    paddingTop: TOP_INSET,
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,

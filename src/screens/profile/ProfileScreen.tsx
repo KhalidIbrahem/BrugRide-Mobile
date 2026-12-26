@@ -5,11 +5,14 @@ import {
   useColorScheme,
   TouchableOpacity,
   ScrollView,
-  Alert,
+  Linking,
 } from 'react-native';
+import { useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../../constants/theme';
+import { Colors, PHONE_NUMBER, TOP_INSET } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
+import { showDialog } from '../../components/Dialog';
 
 type MenuItem = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -21,13 +24,38 @@ type MenuItem = {
 export default function ProfileScreen({ navigation }: any) {
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
-  const { user, signOut } = useAuth();
+  const { user, signOut, deleteAccount, refreshUser } = useAuth();
+
+  useFocusEffect(useCallback(() => {
+    refreshUser();
+  }, [refreshUser]));
 
   const handleSignOut = () => {
-    Alert.alert('Sign Out', 'Are you sure?', [
+    showDialog('Sign out?', undefined, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: signOut },
+      { text: 'Sign out', style: 'destructive', onPress: signOut },
     ]);
+  };
+
+  const handleDelete = () => {
+    showDialog(
+      'Delete your account?',
+      'This permanently deletes your profile, saved places, emergency contacts and ride history.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete account',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteAccount();
+            } catch (e: any) {
+              showDialog("We couldn't delete your account", e.message);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const sections: { title: string; items: MenuItem[] }[] = [
@@ -35,13 +63,8 @@ export default function ProfileScreen({ navigation }: any) {
       title: 'Account',
       items: [
         { icon: 'person-outline', label: 'Edit Profile', onPress: () => navigation.navigate('EditProfile') },
-        { icon: 'card-outline', label: 'Payment Methods', onPress: () => navigation.navigate('PaymentMethods') },
+        { icon: 'card-outline', label: 'Payment', onPress: () => navigation.navigate('PaymentMethods') },
         { icon: 'bookmark-outline', label: 'Saved Places', onPress: () => navigation.navigate('SavedPlaces') },
-      ],
-    },
-    {
-      title: 'Rides',
-      items: [
         { icon: 'time-outline', label: 'Ride History', onPress: () => navigation.navigate('RideHistory') },
       ],
     },
@@ -53,12 +76,17 @@ export default function ProfileScreen({ navigation }: any) {
       ],
     },
     {
-      title: 'General',
+      title: 'Help',
       items: [
-        { icon: 'help-circle-outline', label: 'Help & Support', onPress: () => {} },
-        { icon: 'document-text-outline', label: 'Terms of Service', onPress: () => {} },
-        { icon: 'lock-closed-outline', label: 'Privacy Policy', onPress: () => {} },
-        { icon: 'log-out-outline', label: 'Sign Out', onPress: handleSignOut, color: '#ef4444' },
+        { icon: 'call-outline', label: 'Call BrugRide', onPress: () => Linking.openURL(`tel:${PHONE_NUMBER}`) },
+        { icon: 'help-circle-outline', label: 'Contact us', onPress: () => Linking.openURL('https://www.brugride.be/contact') },
+      ],
+    },
+    {
+      title: '',
+      items: [
+        { icon: 'log-out-outline', label: 'Sign Out', onPress: handleSignOut },
+        { icon: 'trash-outline', label: 'Delete Account', onPress: handleDelete, color: '#dc2626' },
       ],
     },
   ];
@@ -68,7 +96,6 @@ export default function ProfileScreen({ navigation }: any) {
       style={[styles.container, { backgroundColor: c.background }]}
       showsVerticalScrollIndicator={false}
     >
-      {/* Profile header */}
       <View style={[styles.profileHeader, { borderBottomColor: c.border }]}>
         <View style={[styles.avatar, { backgroundColor: c.surface }]}>
           <Text style={[styles.avatarText, { color: Colors.amber }]}>
@@ -76,29 +103,20 @@ export default function ProfileScreen({ navigation }: any) {
           </Text>
         </View>
         <Text style={[styles.name, { color: c.text }]}>
-          {user?.firstName || 'Guest'} {user?.lastName || ''}
+          {user?.firstName} {user?.lastName}
         </Text>
-        <Text style={[styles.phone, { color: c.textSecondary }]}>{user?.phone}</Text>
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <Text style={[styles.statValue, { color: c.text }]}>{user?.totalRides || 0}</Text>
-            <Text style={[styles.statLabel, { color: c.textSecondary }]}>Rides</Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: c.border }]} />
-          <View style={styles.stat}>
-            <Text style={[styles.statValue, { color: c.text }]}>{user?.rating?.toFixed(1) || '5.0'}</Text>
-            <Text style={[styles.statLabel, { color: c.textSecondary }]}>Rating</Text>
-          </View>
-        </View>
+        <Text style={[styles.email, { color: c.textSecondary }]}>{user?.email}</Text>
+        <Text style={[styles.rides, { color: c.textSecondary }]}>
+          {user?.totalRides || 0} {user?.totalRides === 1 ? 'ride' : 'rides'}
+        </Text>
       </View>
 
-      {/* Menu sections */}
       {sections.map((section, si) => (
         <View key={si} style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: c.textSecondary }]}>{section.title}</Text>
-          {section.items.map((item, ii) => (
+          {!!section.title && <Text style={[styles.sectionTitle, { color: c.textSecondary }]}>{section.title}</Text>}
+          {section.items.map((item) => (
             <TouchableOpacity
-              key={ii}
+              key={item.label}
               style={[styles.menuItem, { borderBottomColor: c.border }]}
               onPress={item.onPress}
               activeOpacity={0.6}
@@ -120,19 +138,15 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   profileHeader: {
     alignItems: 'center',
-    paddingTop: 70,
+    paddingTop: TOP_INSET + 10,
     paddingBottom: 24,
     borderBottomWidth: 1,
   },
   avatar: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   avatarText: { fontSize: 28, fontWeight: '800' },
   name: { fontSize: 22, fontWeight: '700' },
-  phone: { fontSize: 14, marginTop: 4 },
-  statsRow: { flexDirection: 'row', marginTop: 20, gap: 32, alignItems: 'center' },
-  stat: { alignItems: 'center' },
-  statValue: { fontSize: 20, fontWeight: '700' },
-  statLabel: { fontSize: 12, marginTop: 2 },
-  statDivider: { width: 1, height: 32 },
+  email: { fontSize: 14, marginTop: 4 },
+  rides: { fontSize: 14, marginTop: 12 },
   section: { paddingHorizontal: 20, paddingTop: 20 },
   sectionTitle: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', marginBottom: 8 },
   menuItem: {

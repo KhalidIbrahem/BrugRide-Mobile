@@ -1,27 +1,20 @@
+import { Platform } from 'react-native';
 import { getToken } from './storage';
-import type { Ride, User, PaymentMethod, SavedPlace, EmergencyContact, Driver } from '../types';
+import type { Ride, User, PaymentMethod, SavedPlace, EmergencyContact } from '../types';
 
-const API_BASE = 'https://api.brugride.be/v1';
-
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = await getToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+function resolveApiBase(): string {
+  const fromEnv = process.env.EXPO_PUBLIC_API_URL;
+  if (fromEnv) return fromEnv.replace(/\/+$/, '');
+  if (Platform.OS === 'web') {
+    // The backend serves the built web app, so the API is at the same address.
+    // With the Expo dev server, the backend runs next to it on port 3000.
+    return __DEV__ ? `${window.location.protocol}//${window.location.hostname}:3000/v1` : '/v1';
   }
-
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, body.message || 'Request failed');
-  }
-
-  return res.json();
+  return '';
 }
+
+const API_BASE = resolveApiBase();
+const TIMEOUT_MS = 15_000;
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -30,123 +23,113 @@ export class ApiError extends Error {
   }
 }
 
-// Auth
-export const auth = {
-  requestCode: (email: string) =>
-    request<{ sessionId: string }>('/auth/code', {
-      method: 'POST',
-      body: JSON.stringify({ email }),
-    }),
+let onUnauthorized: (() => void) | null = null;
 
-  verifyCode: (sessionId: string, code: string, email: string) =>
-    request<{ token: string; user: User }>('/auth/verify', {
-      method: 'POST',
-      body: JSON.stringify({ sessionId, code, email }),
-    }),
+/** Called when the server no longer accepts the saved sign-in. */
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorized = handler;
+}
 
-  me: () => request<User>('/auth/me'),
+async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  if (!API_BASE) {
+    throw new ApiError(0, 'The app is not connected to a server (EXPO_PUBLIC_API_URL is not set).');
+  }
 
-  updateProfile: (data: Partial<User>) =>
-    request<User>('/auth/me', {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    }),
+  const token = await getToken();
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
 
-  deleteAccount: () =>
-    request<void>('/auth/me', { method: 'DELETE' }),
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
+    });
+  } catch {
+    throw new ApiError(0, "Can't reach BrugRide. Check your connection and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401 && token) onUnauthorized?.();
+    throw new ApiError(res.status, data?.message || 'Something went wrong. Please try again.');
+  }
+  return data as T;
+}
+
+const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: 'POST', body });
+const del = <T = void>(path: string) => request<T>(path, { method: 'DELETE' });
+
+export type PlaceResult = {
+  id: string;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
 };
 
-// Rides
-export const rides = {
-  estimate: (pickup: { lat: number; lng: number }, dropoff: { lat: number; lng: number }) =>
-    request<{ distance: number; duration: number; fares: Record<string, number> }>(
-      '/rides/estimate',
-      { method: 'POST', body: JSON.stringify({ pickup, dropoff }) }
-    ),
+export type FareEstimate = { distance: number; duration: number; fares: Record<string, number> };
+type LatLng = { lat: number; lng: number };
 
-  create: (data: {
-    pickupLat: number;
-    pickupLng: number;
-    pickupAddress: string;
-    dropoffLat: number;
-    dropoffLng: number;
-    dropoffAddress: string;
-    vehicleType: string;
-    paymentMethodId: string;
-  }) =>
-    request<Ride>('/rides', { method: 'POST', body: JSON.stringify(data) }),
+export const api = {
+  config: () => request<{ demoRides: boolean }>('/config'),
 
-  get: (id: string) => request<Ride>(`/rides/${id}`),
+  auth: {
+    requestCode: (email: string) =>
+      post<{ sessionId: string; delivery: 'email' | 'console' }>('/auth/code', { email }),
+    verifyCode: (sessionId: string, code: string, email: string) =>
+      post<{ token: string; user: User }>('/auth/verify', { sessionId, code, email }),
+    me: () => request<User>('/auth/me'),
+    updateProfile: (data: Partial<Pick<User, 'firstName' | 'lastName' | 'phone'>>) =>
+      request<User>('/auth/me', { method: 'PATCH', body: data }),
+    deleteAccount: () => del('/auth/me'),
+  },
 
-  cancel: (id: string, reason?: string) =>
-    request<Ride>(`/rides/${id}/cancel`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    }),
+  rides: {
+    estimate: (pickup: LatLng, dropoff: LatLng) => post<FareEstimate>('/rides/estimate', { pickup, dropoff }),
+    create: (data: {
+      pickupLat: number;
+      pickupLng: number;
+      pickupAddress: string;
+      dropoffLat: number;
+      dropoffLng: number;
+      dropoffAddress: string;
+      vehicleType: string;
+      paymentMethodId?: string;
+    }) => post<Ride>('/rides', data),
+    get: (id: string) => request<Ride>(`/rides/${id}`),
+    cancel: (id: string, reason?: string) => post<Ride>(`/rides/${id}/cancel`, { reason }),
+    rate: (id: string, rating: number, comment?: string) => post<void>(`/rides/${id}/rate`, { rating, comment }),
+    history: (page = 1) => request<{ rides: Ride[]; total: number; page: number }>(`/rides?page=${page}`),
+  },
 
-  rate: (id: string, rating: number, comment?: string) =>
-    request<void>(`/rides/${id}/rate`, {
-      method: 'POST',
-      body: JSON.stringify({ rating, comment }),
-    }),
+  payments: {
+    list: () => request<PaymentMethod[]>('/payments'),
+    setDefault: (id: string) => post<void>(`/payments/${id}/default`),
+  },
 
-  history: (page = 1) =>
-    request<{ rides: Ride[]; total: number; page: number }>(`/rides/history?page=${page}`),
-};
+  places: {
+    list: () => request<SavedPlace[]>('/places'),
+    add: (data: Omit<SavedPlace, 'id'>) => post<SavedPlace>('/places', data),
+    remove: (id: string) => del(`/places/${id}`),
+  },
 
-// Payments
-export const payments = {
-  list: () => request<PaymentMethod[]>('/payments'),
+  safety: {
+    getContacts: () => request<EmergencyContact[]>('/safety/contacts'),
+    addContact: (data: Omit<EmergencyContact, 'id'>) => post<EmergencyContact>('/safety/contacts', data),
+    removeContact: (id: string) => del(`/safety/contacts/${id}`),
+    recordSOS: (rideId: string) => post<void>('/safety/sos', { rideId }),
+  },
 
-  add: (data: { type: string; token: string }) =>
-    request<PaymentMethod>('/payments', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  remove: (id: string) =>
-    request<void>(`/payments/${id}`, { method: 'DELETE' }),
-
-  setDefault: (id: string) =>
-    request<void>(`/payments/${id}/default`, { method: 'POST' }),
-};
-
-// Saved Places
-export const places = {
-  list: () => request<SavedPlace[]>('/places'),
-
-  add: (data: Omit<SavedPlace, 'id'>) =>
-    request<SavedPlace>('/places', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  remove: (id: string) =>
-    request<void>(`/places/${id}`, { method: 'DELETE' }),
-};
-
-// Safety
-export const safety = {
-  getContacts: () => request<EmergencyContact[]>('/safety/contacts'),
-
-  addContact: (data: Omit<EmergencyContact, 'id'>) =>
-    request<EmergencyContact>('/safety/contacts', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-
-  removeContact: (id: string) =>
-    request<void>(`/safety/contacts/${id}`, { method: 'DELETE' }),
-
-  triggerSOS: (rideId: string) =>
-    request<void>(`/safety/sos`, {
-      method: 'POST',
-      body: JSON.stringify({ rideId }),
-    }),
-
-  shareRide: (rideId: string, contacts: string[]) =>
-    request<{ shareUrl: string }>(`/safety/share`, {
-      method: 'POST',
-      body: JSON.stringify({ rideId, contacts }),
-    }),
+  geo: {
+    search: (q: string) => request<PlaceResult[]>(`/geo/search?q=${encodeURIComponent(q)}`),
+    reverse: (lat: number, lng: number) => request<{ address: string | null }>(`/geo/reverse?lat=${lat}&lng=${lng}`),
+  },
 };
