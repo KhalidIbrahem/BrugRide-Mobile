@@ -15,7 +15,14 @@
 
   if (isInstalled) return installed();
   if (isIOS) { hide('desktop'); show('ios'); }
-  if (isAndroid) { hide('desktop'); show('android'); }
+  else if (isAndroid) { hide('desktop'); show('android'); }
+  else {
+    // On a computer: the QR code, then the steps for the phone the visitor chose on the
+    // website (/install?os=ios or /install?os=android), or for both kinds of phone
+    var os = new URLSearchParams(window.location.search).get('os');
+    if (os !== 'android') show('ios');
+    if (os !== 'ios') show('android');
+  }
 
   // Chrome on Android offers a one-tap install when the page is served over https
   var promptEvent = null;

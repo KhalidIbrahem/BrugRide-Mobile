@@ -17,6 +17,7 @@ section { background: #15161a; border: 1px solid #26272c; border-radius: 20px; p
 .qr { background: #fff; border-radius: 16px; padding: 14px; width: 220px; margin: 0 auto 16px; }
 .qr svg { display: block; width: 100%; height: auto; }
 section p { margin: 0; }
+h2 { font-size: 17px; margin: 0 0 8px; text-align: left; }
 .url { color: #f59e0b; font-weight: 600; word-break: break-all; margin-top: 4px; }
 ol { text-align: left; margin: 0; padding-left: 22px; }
 li { padding: 6px 0; }
