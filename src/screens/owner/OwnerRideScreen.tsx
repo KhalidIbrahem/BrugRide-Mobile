@@ -95,7 +95,7 @@ export default function OwnerRideScreen({ navigation, route }: any) {
         <View style={styles.headRow}>
           <StatusChip status={ride.status} />
           <Text style={[styles.text, { color: c.textSecondary }]}>
-            {ride.source === 'phone' ? 'Booked by phone' : 'Booked in the app'} · {stamp(ride.createdAt)}
+            {ride.source === 'phone' ? 'Booked by phone' : ride.source === 'web' ? 'Booked on the website' : 'Booked in the app'} · {stamp(ride.createdAt)}
           </Text>
         </View>
 
@@ -110,17 +110,28 @@ export default function OwnerRideScreen({ navigation, route }: any) {
             </TouchableOpacity>
           )}
           {!!customer.email && <Text style={[styles.text, { color: c.textSecondary }]}>{customer.email}</Text>}
+          {ride.source === 'web' && !!ride.reference && (
+            <Text style={[styles.text, { color: c.textSecondary }]}>Reference {ride.reference}</Text>
+          )}
         </View>
 
         {/* Trip */}
         <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          {!!ride.pickupAt && (
+            <>
+              <Text style={[styles.label, { color: c.textSecondary }]}>Pickup time</Text>
+              <Text style={[styles.strong, { color: c.text }]}>{stamp(ride.pickupAt)}</Text>
+            </>
+          )}
           <Text style={[styles.label, { color: c.textSecondary }]}>From</Text>
           <Text style={[styles.text, { color: c.text }]}>{ride.pickup.address}</Text>
           <Text style={[styles.label, { color: c.textSecondary }]}>To</Text>
           <Text style={[styles.text, { color: c.text }]}>{ride.dropoff.address}</Text>
           <Text style={[styles.text, { color: c.textSecondary }]}>
             {vehicleName(ride.vehicleType)}
-            {ride.fare > 0 ? ` · €${ride.fare.toFixed(0)}${ride.fixedRoute ? ' fixed rate' : ''}` : ' · price agreed by phone'}
+            {ride.fare > 0
+              ? ` · €${ride.fare.toFixed(0)}${ride.fixedRoute ? ' fixed rate' : ride.source === 'web' ? ' estimate shown on the website' : ''}`
+              : ride.source === 'web' ? ' · no price shown on the website' : ' · price agreed by phone'}
             {ride.distance > 0 ? ` · ${ride.distance} km` : ''}
           </Text>
           {!!ride.note && <Text style={[styles.text, { color: c.text }]}>Note: {ride.note}</Text>}

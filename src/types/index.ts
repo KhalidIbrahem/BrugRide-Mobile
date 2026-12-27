@@ -75,6 +75,8 @@ export type Ride = {
   /** Name of the fixed-rate route, when the price is fixed. */
   fixedRoute?: string;
   note?: string;
+  /** When the customer wants to be picked up. Absent means as soon as possible. */
+  pickupAt?: string;
   /** Public page that shows who is driving this ride. */
   trackUrl?: string;
   fare: number;
@@ -119,7 +121,9 @@ export type OwnerDriver = Omit<Driver, 'avatarUrl'> & {
 
 /** A ride as the owner sees it: with the customer and how it was booked. */
 export type OwnerRide = Ride & {
-  source: 'app' | 'phone';
+  source: 'app' | 'phone' | 'web';
+  /** Short code the customer can quote, for example on the phone. */
+  reference?: string;
   customer: { name: string; phone?: string; email?: string };
   cancelReason?: string;
 };

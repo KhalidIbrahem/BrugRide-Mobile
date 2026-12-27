@@ -42,6 +42,13 @@ export function StatusChip({ status }: { status: RideStatus }) {
   );
 }
 
+/** How the booking reached BrugRide: in the app, by phone, or on the website */
+const SOURCE_ICON: Record<OwnerRide['source'], 'phone-portrait' | 'call' | 'globe-outline'> = {
+  app: 'phone-portrait',
+  phone: 'call',
+  web: 'globe-outline',
+};
+
 export function RideCard({ ride, onPress }: { ride: OwnerRide; onPress: () => void }) {
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
@@ -54,10 +61,13 @@ export function RideCard({ ride, onPress }: { ride: OwnerRide; onPress: () => vo
       accessibilityRole="button"
     >
       <View style={styles.cardHead}>
-        <Ionicons name={ride.source === 'phone' ? 'call' : 'phone-portrait'} size={15} color={c.textSecondary} />
+        <Ionicons name={SOURCE_ICON[ride.source] ?? 'phone-portrait'} size={15} color={c.textSecondary} />
         <Text style={[styles.customer, { color: c.text }]} numberOfLines={1}>{ride.customer.name}</Text>
         <Text style={[styles.time, { color: c.textSecondary }]}>{stamp(ride.createdAt)}</Text>
       </View>
+      {!!ride.pickupAt && (
+        <Text style={[styles.pickupAt, { color: c.text }]} numberOfLines={1}>Pickup {stamp(ride.pickupAt)}</Text>
+      )}
       <Text style={[styles.address, { color: c.text }]} numberOfLines={1}>{ride.pickup.address}</Text>
       <Text style={[styles.address, { color: c.textSecondary }]} numberOfLines={1}>to {ride.dropoff.address}</Text>
       <View style={styles.cardFoot}>
@@ -77,6 +87,7 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   customer: { flex: 1, fontSize: 16, fontWeight: '700' },
   time: { fontSize: 13 },
+  pickupAt: { fontSize: 15, fontWeight: '700' },
   address: { fontSize: 14 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 6 },
   driver: { flexShrink: 1, fontSize: 14, fontWeight: '600' },
