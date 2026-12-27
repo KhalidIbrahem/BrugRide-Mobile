@@ -23,9 +23,13 @@ export const Colors = {
   },
 };
 
+// Contact details as published on brugride.be
 export const PHONE_NUMBER = '+32478085673';
+export const PHONE_DISPLAY = '+32 478 08 56 73';
 export const EMAIL = 'info@brugride.be';
-export const WHATSAPP_URL = `https://wa.me/${PHONE_NUMBER}?text=I'm%20interested%20in%20booking%20a%20taxi`;
+export const whatsappUrl = (text = 'Hello Brugride, I would like to book a taxi in Bruges') =>
+  `https://wa.me/${PHONE_NUMBER.replace('+', '')}?text=${encodeURIComponent(text)}`;
+export const WHATSAPP_URL = whatsappUrl();
 
 /** Space above screen headers: the status bar on phones, a small margin in the browser. */
 export const TOP_INSET = Platform.OS === 'web' ? 20 : 60;

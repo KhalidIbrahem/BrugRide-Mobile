@@ -1,37 +1,42 @@
-import { Vehicle } from '../types';
+import { Vehicle, VehicleType } from '../types';
 
+// The vehicle classes of brugride.be. Prices come from the server.
 export const vehicles: Vehicle[] = [
   {
-    type: 'standard',
-    name: 'BrugRide Standard',
-    description: 'Affordable rides for everyday travel',
+    type: 'sedan',
+    name: 'Standard City Taxi',
+    description: 'Mercedes E-Class / Skoda Superb',
     capacity: 4,
-    priceMultiplier: 1.0,
-    eta: 5,
+    luggage: 3,
     icon: 'car-outline',
   },
   {
-    type: 'comfort',
-    name: 'BrugRide Comfort',
-    description: 'Spacious cars with top-rated drivers',
-    capacity: 4,
-    priceMultiplier: 1.4,
-    eta: 8,
-    icon: 'car-sport-outline',
+    type: 'vip',
+    name: 'VIP Chauffeur Executive',
+    description: 'Mercedes-Benz S-Class / E-Class Exclusive',
+    capacity: 3,
+    luggage: 3,
+    icon: 'diamond-outline',
   },
   {
-    type: 'vip',
-    name: 'BrugRide VIP',
-    description: 'Premium vehicles for executive travel',
-    capacity: 3,
-    priceMultiplier: 2.0,
-    eta: 10,
-    icon: 'diamond-outline',
+    type: 'van',
+    name: 'Luxury Minivan 8-Seater',
+    description: 'Mercedes-Benz V-Class, extra luggage',
+    capacity: 8,
+    luggage: 8,
+    icon: 'bus-outline',
+  },
+  {
+    type: 'eco',
+    name: '100% Eco Electric',
+    description: 'Tesla Model Y, zero emissions',
+    capacity: 4,
+    luggage: 3,
+    icon: 'leaf-outline',
   },
 ];
 
-export const BASE_FARE = 3.5;
-export const PER_KM_RATE = 1.8;
-export const PER_MIN_RATE = 0.3;
-export const MINIMUM_FARE = 6.0;
+export const vehicleName = (type: VehicleType | string) =>
+  vehicles.find((v) => v.type === type)?.name ?? 'Taxi';
+
 export const CURRENCY = 'EUR';

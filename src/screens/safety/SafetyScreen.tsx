@@ -8,14 +8,24 @@ export default function SafetyScreen({ navigation }: any) {
 
   const features = [
     {
+      icon: 'person-circle' as const,
+      title: 'You know who is driving you',
+      desc: "Before pickup you see your driver's name, car and number plate.",
+    },
+    {
+      icon: 'swap-horizontal' as const,
+      title: 'Told when the driver changes',
+      desc: 'If another driver takes over your ride, the app and an email tell you straight away, with the new name, car and number plate.',
+    },
+    {
       icon: 'shield-checkmark' as const,
-      title: 'Licensed taxi operator',
-      desc: 'BrugRide is a licensed Flemish taxi operator.',
+      title: 'Every driver is registered',
+      desc: 'BrugRide records the name, phone and car of each driver before they can take a ride. BrugRide is a licensed Flemish taxi operator.',
     },
     {
       icon: 'share-social' as const,
       title: 'Share your trip',
-      desc: 'Send your route, driver and number plate to someone you trust during a ride.',
+      desc: 'Send a link with your route, driver and number plate to someone you trust.',
     },
     {
       icon: 'call' as const,
@@ -47,7 +57,7 @@ export default function SafetyScreen({ navigation }: any) {
       <View style={styles.content}>
         <Text style={[styles.title, { color: c.text }]}>Your safety comes first</Text>
         <Text style={[styles.subtitle, { color: c.textSecondary }]}>
-          What the app gives you during a ride.
+          You always know who is driving you. This is what the app does for you.
         </Text>
 
         {features.map((f, i) => (

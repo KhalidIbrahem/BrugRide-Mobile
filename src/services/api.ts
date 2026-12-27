@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 import { getToken } from './storage';
-import type { Ride, User, PaymentMethod, SavedPlace, EmergencyContact } from '../types';
+import type {
+  Ride, User, PaymentMethod, SavedPlace, EmergencyContact, Location, VehicleType, OwnerDriver, OwnerRide, RideStatus,
+} from '../types';
 
 function resolveApiBase(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
@@ -75,11 +77,62 @@ export type PlaceResult = {
   longitude: number;
 };
 
-export type FareEstimate = { distance: number; duration: number; fares: Record<string, number> };
+export type FareEstimate = {
+  distance: number;
+  duration: number;
+  /** Name of the fixed-rate route, when one applies to this trip. */
+  fixedRoute: string | null;
+  /** True when the night rate (22:00 to 06:00) is included in metered fares. */
+  night: boolean;
+  fares: Record<VehicleType, number>;
+  /** Which classes have a fixed price; the others are estimates. */
+  fixed: Record<VehicleType, boolean>;
+};
+
+export type FixedRoute = {
+  id: string;
+  label: string;
+  km: number;
+  minutes: number;
+  prices: { sedan: number; van: number; vip?: number };
+  from: Location;
+  to: Location;
+};
+
+export type Rates = {
+  minimumFare: number;
+  nightSurcharge: number;
+  vehicles: { type: VehicleType; name: string; baseFare: number; perKm: number }[];
+  fixedRoutes: FixedRoute[];
+};
+
+export type DriverInput = {
+  name: string;
+  phone: string;
+  vehicleMake?: string;
+  vehicleModel?: string;
+  vehicleColor?: string;
+  licensePlate?: string;
+  vehicleType?: VehicleType;
+  permitNumber?: string;
+};
+
+export type PhoneBooking = {
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  pickupAddress: string;
+  dropoffAddress: string;
+  vehicleType: VehicleType;
+  fare?: number;
+  note?: string;
+  driverId?: string;
+};
 type LatLng = { lat: number; lng: number };
 
 export const api = {
   config: () => request<{ demoRides: boolean }>('/config'),
+  rates: () => request<Rates>('/rates'),
 
   auth: {
     requestCode: (email: string) =>
@@ -101,8 +154,9 @@ export const api = {
       dropoffLat: number;
       dropoffLng: number;
       dropoffAddress: string;
-      vehicleType: string;
+      vehicleType: VehicleType;
       paymentMethodId?: string;
+      note?: string;
     }) => post<Ride>('/rides', data),
     get: (id: string) => request<Ride>(`/rides/${id}`),
     cancel: (id: string, reason?: string) => post<Ride>(`/rides/${id}/cancel`, { reason }),
@@ -126,6 +180,20 @@ export const api = {
     addContact: (data: Omit<EmergencyContact, 'id'>) => post<EmergencyContact>('/safety/contacts', data),
     removeContact: (id: string) => del(`/safety/contacts/${id}`),
     recordSOS: (rideId: string) => post<void>('/safety/sos', { rideId }),
+  },
+
+  /** For the owner of BrugRide only. */
+  owner: {
+    drivers: () => request<OwnerDriver[]>('/owner/drivers'),
+    addDriver: (data: DriverInput) => post<OwnerDriver>('/owner/drivers', data),
+    updateDriver: (id: string, data: Partial<DriverInput> & { isActive?: boolean }) =>
+      request<OwnerDriver>(`/owner/drivers/${id}`, { method: 'PATCH', body: data }),
+    removeDriver: (id: string) => del<{ removed: 'deleted' | 'deactivated' }>(`/owner/drivers/${id}`),
+    rides: (scope: 'open' | 'recent') => request<{ rides: OwnerRide[] }>(`/owner/rides?scope=${scope}`),
+    ride: (id: string) => request<OwnerRide>(`/owner/rides/${id}`),
+    assign: (rideId: string, driverId: string) => post<OwnerRide>(`/owner/rides/${rideId}/assign`, { driverId }),
+    setStatus: (rideId: string, status: RideStatus) => post<OwnerRide>(`/owner/rides/${rideId}/status`, { status }),
+    phoneBooking: (data: PhoneBooking) => post<OwnerRide & { warning?: string }>('/owner/rides', data),
   },
 
   geo: {

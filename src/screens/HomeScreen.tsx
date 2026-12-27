@@ -101,7 +101,8 @@ export default function HomeScreen({ navigation }: any) {
       {/* Brand panel */}
       <View style={styles.brandArea}>
         <Image source={require('../../assets/brand/mark.png')} style={styles.brandMark} resizeMode="contain" />
-        <Text style={styles.brandText}>Taxi & chauffeur in Bruges</Text>
+        <Text style={styles.brandText}>Taxi & chauffeur in Bruges · 24/7</Text>
+        <Text style={styles.brandPromise}>You always see who is driving you.</Text>
       </View>
 
       {/* Bottom card */}
@@ -114,7 +115,9 @@ export default function HomeScreen({ navigation }: any) {
           >
             <Ionicons name="car" size={24} color={Colors.amber} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.activeTitle, { color: c.text }]}>You have a ride in progress</Text>
+              <Text style={[styles.activeTitle, { color: c.text }]}>
+                {activeRide.status === 'searching' ? 'Your ride is being confirmed' : 'You have a ride in progress'}
+              </Text>
               <Text style={{ color: c.textSecondary, fontSize: 14 }} numberOfLines={1}>
                 To {activeRide.dropoff.address}
               </Text>
@@ -144,7 +147,11 @@ export default function HomeScreen({ navigation }: any) {
             {/* Where to? */}
             <TouchableOpacity
               style={[styles.whereToButton, { backgroundColor: c.surface }]}
-              onPress={() => navigation.navigate('SelectDestination')}
+              onPress={() => {
+                // A new search starts without the destination of an earlier one
+                setDropoff(null);
+                navigation.navigate('SelectDestination');
+              }}
               activeOpacity={0.7}
             >
               <Ionicons name="search" size={20} color={c.textSecondary} />
@@ -158,7 +165,7 @@ export default function HomeScreen({ navigation }: any) {
               <QuickButton icon="home" label="Home" colors={c} onPress={() => goToSaved('home')} />
               <QuickButton icon="briefcase" label="Work" colors={c} onPress={() => goToSaved('briefcase')} />
               <QuickButton icon="bookmark" label="Saved" colors={c} onPress={() => navigation.navigate('SavedPlaces')} />
-              <QuickButton icon="time" label="Rides" colors={c} onPress={() => navigation.navigate('RideHistory')} />
+              <QuickButton icon="pricetag" label="Rates" colors={c} onPress={() => navigation.navigate('Rates')} />
             </View>
           </>
         )}
@@ -212,6 +219,7 @@ const styles = StyleSheet.create({
   },
   brandMark: { width: 84, height: 84 },
   brandText: { color: '#a3a3a3', fontSize: 14, marginTop: 14, letterSpacing: 1 },
+  brandPromise: { color: '#f59e0b', fontSize: 14, fontWeight: '600', marginTop: 8 },
   bottomCard: {
     padding: 24,
     borderTopWidth: 1,

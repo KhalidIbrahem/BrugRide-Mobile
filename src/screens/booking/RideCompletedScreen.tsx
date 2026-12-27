@@ -36,13 +36,15 @@ export default function RideCompletedScreen({ navigation }: any) {
           <Ionicons name="checkmark-circle" size={80} color="#22c55e" />
         </View>
 
-        <Text style={[styles.title, { color: c.text }]}>Ride Completed!</Text>
+        <Text style={[styles.title, { color: c.text }]}>Ride completed</Text>
 
         {/* Fare summary */}
         <View style={[styles.fareCard, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <Text style={[styles.fareLabel, { color: c.textSecondary }]}>Total Fare</Text>
+          <Text style={[styles.fareLabel, { color: c.textSecondary }]}>
+            {currentRide.fixedRoute ? 'Fixed rate' : 'Fare'}
+          </Text>
           <Text style={[styles.fareAmount, { color: c.text }]}>
-            €{currentRide.fare.toFixed(2)}
+            €{currentRide.fare.toFixed(0)}
           </Text>
           <View style={[styles.fareDivider, { backgroundColor: c.border }]} />
           <View style={styles.fareDetail}>
@@ -55,15 +57,24 @@ export default function RideCompletedScreen({ navigation }: any) {
           </View>
           <View style={styles.fareDetail}>
             <Text style={{ color: c.textSecondary }}>Payment</Text>
-            <Text style={{ color: c.text, fontWeight: '600' }}>{currentRide.paymentMethod.label}</Text>
+            <Text style={{ color: c.text, fontWeight: '600' }}>Paid to your driver</Text>
           </View>
+          {currentRide.driver && (
+            <View style={styles.fareDetail}>
+              <Text style={{ color: c.textSecondary }}>Driver</Text>
+              <Text style={{ color: c.text, fontWeight: '600', flexShrink: 1, textAlign: 'right' }}>
+                {`${currentRide.driver.firstName} ${currentRide.driver.lastName}`.trim()}
+                {currentRide.driver.licensePlate ? ` · ${currentRide.driver.licensePlate}` : ''}
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Driver rating */}
         {currentRide.driver && (
           <View style={styles.ratingSection}>
             <Text style={[styles.rateLabel, { color: c.text }]}>
-              Rate {currentRide.driver.firstName}
+              How was your ride with {currentRide.driver.firstName}?
             </Text>
             <View style={styles.stars}>
               {[1, 2, 3, 4, 5].map((star) => (

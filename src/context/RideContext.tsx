@@ -12,6 +12,8 @@ type RideState = {
   pickup: Location | null;
   dropoff: Location | null;
   selectedVehicle: VehicleType;
+  /** Something the driver should know: a flight number, a child seat, extra luggage. */
+  note: string;
   currentRide: Ride | null;
   estimate: FareEstimate | null;
   isEstimating: boolean;
@@ -22,6 +24,7 @@ type RideState = {
   setPickup: (loc: Location | null) => void;
   setDropoff: (loc: Location | null) => void;
   setSelectedVehicle: (v: VehicleType) => void;
+  setNote: (note: string) => void;
   fetchEstimate: () => Promise<void>;
   bookRide: (paymentMethod: PaymentMethod | null) => Promise<Ride>;
   cancelRide: () => Promise<void>;
@@ -43,7 +46,8 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
 
   const [pickup, setPickup] = useState<Location | null>(null);
   const [dropoff, setDropoff] = useState<Location | null>(null);
-  const [selectedVehicle, setSelectedVehicle] = useState<VehicleType>('standard');
+  const [selectedVehicle, setSelectedVehicle] = useState<VehicleType>('sedan');
+  const [note, setNote] = useState('');
   const [currentRide, setCurrentRide] = useState<Ride | null>(null);
   const [estimate, setEstimate] = useState<FareEstimate | null>(null);
   const [isEstimating, setIsEstimating] = useState(false);
@@ -109,13 +113,14 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
         dropoffAddress: dropoff.address,
         vehicleType: selectedVehicle,
         paymentMethodId: paymentMethod?.id,
+        note: note.trim() || undefined,
       });
       setCurrentRide(ride);
       return ride;
     } finally {
       setIsBooking(false);
     }
-  }, [pickup, dropoff, selectedVehicle]);
+  }, [pickup, dropoff, selectedVehicle, note]);
 
   const cancelRide = useCallback(async () => {
     const ride = rideRef.current;
@@ -145,7 +150,8 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
   const reset = useCallback(() => {
     stopPolling();
     setDropoff(null);
-    setSelectedVehicle('standard');
+    setSelectedVehicle('sedan');
+    setNote('');
     setCurrentRide(null);
     setEstimate(null);
   }, [stopPolling]);
@@ -153,9 +159,9 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
   return (
     <RideContext.Provider
       value={{
-        pickup, dropoff, selectedVehicle, currentRide, estimate,
+        pickup, dropoff, selectedVehicle, note, currentRide, estimate,
         isEstimating, isBooking, isDemo,
-        setPickup, setDropoff, setSelectedVehicle,
+        setPickup, setDropoff, setSelectedVehicle, setNote,
         fetchEstimate, bookRide, cancelRide,
         pollRideStatus, stopPolling, rateRide, reset,
       }}

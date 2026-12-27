@@ -37,7 +37,7 @@ export default function RideHistoryScreen({ navigation }: any) {
 
   const formatDate = (d: string) => {
     const date = new Date(d);
-    return date.toLocaleDateString('en-BE', { day: 'numeric', month: 'short', year: 'numeric' });
+    return date.toLocaleDateString('en-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Brussels' });
   };
 
   if (loading) {
@@ -80,7 +80,7 @@ export default function RideHistoryScreen({ navigation }: any) {
                   {formatDate(item.createdAt)}{item.status === 'cancelled' ? ' · Cancelled' : item.status !== 'completed' ? ' · In progress' : ''}
                 </Text>
                 <Text style={[styles.rideFare, { color: c.text }]}>
-                  €{item.fare.toFixed(2)}
+                  €{item.fare.toFixed(0)}
                 </Text>
               </View>
               <View style={styles.rideRoute}>
@@ -98,8 +98,11 @@ export default function RideHistoryScreen({ navigation }: any) {
                 </View>
               </View>
               <View style={styles.rideFooter}>
-                <Text style={[styles.rideInfo, { color: c.textSecondary }]}>
+                <Text style={[styles.rideInfo, { color: c.textSecondary, flex: 1 }]} numberOfLines={2}>
                   {item.distance} km · {item.duration} min
+                  {item.driver
+                    ? ` · Driver: ${`${item.driver.firstName} ${item.driver.lastName}`.trim()}${item.driver.licensePlate ? ` (${item.driver.licensePlate})` : ''}`
+                    : ''}
                 </Text>
                 {item.rating && (
                   <View style={styles.ratingBadge}>

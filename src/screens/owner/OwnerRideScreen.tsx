@@ -1,0 +1,242 @@
+import { View, Text, StyleSheet, useColorScheme, ScrollView, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
+import { Colors } from '../../constants/theme';
+import { vehicleName } from '../../constants/vehicles';
+import { api } from '../../services/api';
+import { clock, shareText, stamp, whatsappNumber } from '../../services/share';
+import type { OwnerRide, RideStatus } from '../../types';
+import ScreenHeader from '../../components/ScreenHeader';
+import ActionButton from '../../components/ActionButton';
+import { showDialog } from '../../components/Dialog';
+import { StatusChip, carOf, driverFullName, useFocusPolling } from './ownerUi';
+
+/** One ride for the owner: who the customer is, who drives, and the next step. */
+export default function OwnerRideScreen({ navigation, route }: any) {
+  const scheme = useColorScheme();
+  const c = scheme === 'dark' ? Colors.dark : Colors.light;
+  const rideId: string = route.params.rideId;
+  const [ride, setRide] = useState<OwnerRide | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    api.owner.ride(rideId)
+      .then((r) => {
+        setRide(r);
+        setFailed(false);
+      })
+      .catch(() => setFailed(true));
+  }, [rideId]);
+  useFocusPolling(load);
+
+  if (!ride) {
+    return (
+      <View style={[styles.container, { backgroundColor: c.background }]}>
+        <ScreenHeader title="Ride" onBack={() => navigation.goBack()} />
+        {failed
+          ? <Text style={[styles.text, { color: c.textSecondary, padding: 24 }]}>{"We couldn't load this ride."}</Text>
+          : <ActivityIndicator color={Colors.amber} style={{ marginTop: 40 }} />}
+      </View>
+    );
+  }
+
+  const { driver, customer } = ride;
+  const open = !['completed', 'cancelled'].includes(ride.status);
+  const canChangeDriver = ['searching', 'driver_assigned', 'driver_arriving'].includes(ride.status);
+  const history = ride.driverHistory ?? [];
+
+  const move = async (status: RideStatus) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      setRide(await api.owner.setStatus(ride.id, status));
+    } catch (e: any) {
+      showDialog("That didn't work", e.message);
+      load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmCancel = () => {
+    showDialog('Cancel this ride?', 'The customer sees that BrugRide cancelled the ride.', [
+      { text: 'Keep ride', style: 'cancel' },
+      { text: 'Cancel ride', style: 'destructive', onPress: () => move('cancelled') },
+    ]);
+  };
+
+  const driverMessage = driver
+    ? `BrugRide: your driver is ${driverFullName(driver)}` +
+      (carOf(driver) ? `, ${carOf(driver)}` : '') +
+      (driver.licensePlate ? `, number plate ${driver.licensePlate}` : '') +
+      `. Follow your ride: ${ride.trackUrl}`
+    : '';
+
+  const copyLink = async () => {
+    await Clipboard.setStringAsync(ride.trackUrl ?? '');
+    showDialog('Link copied', 'Paste it in a message to the customer. It shows who is driving, the car and the number plate.');
+  };
+
+  const steps: { label: string; status: RideStatus }[] =
+    ride.status === 'driver_assigned'
+      ? [{ label: 'Driver is on the way', status: 'driver_arriving' }, { label: 'Customer picked up', status: 'in_progress' }]
+      : ride.status === 'driver_arriving'
+        ? [{ label: 'Customer picked up', status: 'in_progress' }]
+        : ride.status === 'in_progress'
+          ? [{ label: 'Ride completed', status: 'completed' }]
+          : [];
+
+  return (
+    <View style={[styles.container, { backgroundColor: c.background }]}>
+      <ScreenHeader title="Ride" onBack={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.headRow}>
+          <StatusChip status={ride.status} />
+          <Text style={[styles.text, { color: c.textSecondary }]}>
+            {ride.source === 'phone' ? 'Booked by phone' : 'Booked in the app'} · {stamp(ride.createdAt)}
+          </Text>
+        </View>
+
+        {/* Customer */}
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.label, { color: c.textSecondary }]}>Customer</Text>
+          <Text style={[styles.strong, { color: c.text }]}>{customer.name}</Text>
+          {!!customer.phone && (
+            <TouchableOpacity style={styles.linkRow} onPress={() => Linking.openURL(`tel:${customer.phone}`)}>
+              <Ionicons name="call" size={16} color={Colors.amber} />
+              <Text style={[styles.text, { color: c.text }]}>{customer.phone}</Text>
+            </TouchableOpacity>
+          )}
+          {!!customer.email && <Text style={[styles.text, { color: c.textSecondary }]}>{customer.email}</Text>}
+        </View>
+
+        {/* Trip */}
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.label, { color: c.textSecondary }]}>From</Text>
+          <Text style={[styles.text, { color: c.text }]}>{ride.pickup.address}</Text>
+          <Text style={[styles.label, { color: c.textSecondary }]}>To</Text>
+          <Text style={[styles.text, { color: c.text }]}>{ride.dropoff.address}</Text>
+          <Text style={[styles.text, { color: c.textSecondary }]}>
+            {vehicleName(ride.vehicleType)}
+            {ride.fare > 0 ? ` · €${ride.fare.toFixed(0)}${ride.fixedRoute ? ' fixed rate' : ''}` : ' · price agreed by phone'}
+            {ride.distance > 0 ? ` · ${ride.distance} km` : ''}
+          </Text>
+          {!!ride.note && <Text style={[styles.text, { color: c.text }]}>Note: {ride.note}</Text>}
+          {ride.status === 'cancelled' && !!ride.cancelReason && (
+            <Text style={[styles.text, { color: '#b91c1c' }]}>{ride.cancelReason}</Text>
+          )}
+          {!!ride.rating && <Text style={[styles.text, { color: c.text }]}>Customer rating: {ride.rating} out of 5</Text>}
+        </View>
+
+        {/* Driver */}
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: driver ? c.border : Colors.amber }]}>
+          <Text style={[styles.label, { color: c.textSecondary }]}>Driver</Text>
+          {driver ? (
+            <>
+              <Text style={[styles.strong, { color: c.text }]}>{driverFullName(driver)}</Text>
+              <Text style={[styles.text, { color: c.textSecondary }]}>
+                {[carOf(driver), driver.licensePlate].filter(Boolean).join(' · ') || 'Car and number plate not added yet'}
+              </Text>
+              <TouchableOpacity style={styles.linkRow} onPress={() => Linking.openURL(`tel:${driver.phone}`)}>
+                <Ionicons name="call" size={16} color={Colors.amber} />
+                <Text style={[styles.text, { color: c.text }]}>{driver.phone}</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <Text style={[styles.text, { color: c.text }]}>
+              {open ? 'No driver yet. The customer is waiting to see who is coming.' : 'No driver was chosen.'}
+            </Text>
+          )}
+          {canChangeDriver && (
+            <ActionButton
+              label={driver ? 'Give this ride to another driver' : 'Choose the driver'}
+              variant={driver ? 'secondary' : 'amber'}
+              onPress={() => navigation.navigate('AssignDriver', { rideId: ride.id, currentDriverId: driver?.id })}
+              style={{ borderRadius: 12, marginTop: 6 }}
+            />
+          )}
+          {history.length > 1 && (
+            <View style={{ marginTop: 6, gap: 2 }}>
+              <Text style={[styles.label, { color: c.textSecondary }]}>Drivers on this ride, shown to the customer</Text>
+              {history.map((h, i) => (
+                <Text key={i} style={[styles.text, { color: c.textSecondary }]}>
+                  {clock(h.at)} · {h.driverName}{h.licensePlate ? ` · ${h.licensePlate}` : ''}
+                </Text>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* Tell the customer */}
+        {driver && open && (
+          <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+            <Text style={[styles.label, { color: c.textSecondary }]}>Tell the customer who is coming</Text>
+            <Text style={[styles.text, { color: c.textSecondary }]}>
+              {customer.email
+                ? 'The customer already got this by email. You can also send it yourself:'
+                : 'Send the customer a link that shows the driver, the car and the number plate:'}
+            </Text>
+            <View style={styles.sendRow}>
+              {!!customer.phone && (
+                <ActionButton
+                  label="WhatsApp"
+                  variant="secondary"
+                  onPress={() => Linking.openURL(`https://wa.me/${whatsappNumber(customer.phone!)}?text=${encodeURIComponent(driverMessage)}`)}
+                  style={styles.sendBtn}
+                />
+              )}
+              {!!customer.phone && (
+                <ActionButton
+                  label="SMS"
+                  variant="secondary"
+                  onPress={() => Linking.openURL(`sms:${customer.phone}?&body=${encodeURIComponent(driverMessage)}`)}
+                  style={styles.sendBtn}
+                />
+              )}
+              <ActionButton label="Copy link" variant="secondary" onPress={copyLink} style={styles.sendBtn} />
+              <ActionButton
+                label="Share"
+                variant="secondary"
+                onPress={() => shareText(driverMessage, 'The message is copied. Paste it in a message to the customer.')}
+                style={styles.sendBtn}
+              />
+            </View>
+          </View>
+        )}
+
+        {/* Next step */}
+        {steps.map((step) => (
+          <ActionButton
+            key={step.status}
+            label={step.label}
+            variant={step === steps[steps.length - 1] ? 'amber' : 'secondary'}
+            onPress={() => move(step.status)}
+            style={{ borderRadius: 14 }}
+          />
+        ))}
+        {canChangeDriver && (
+          <TouchableOpacity onPress={confirmCancel} style={styles.cancel} accessibilityRole="button">
+            <Text style={styles.cancelText}>Cancel this ride</Text>
+          </TouchableOpacity>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: { padding: 20, gap: 12, paddingBottom: 40 },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 6 },
+  label: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
+  strong: { fontSize: 19, fontWeight: '800' },
+  text: { fontSize: 15, lineHeight: 21 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  sendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  sendBtn: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16 },
+  cancel: { alignItems: 'center', padding: 14 },
+  cancelText: { color: '#dc2626', fontSize: 15, fontWeight: '600' },
+});

@@ -26,6 +26,16 @@ import SavedPlacesScreen from '../screens/profile/SavedPlacesScreen';
 // History
 import RideHistoryScreen from '../screens/history/RideHistoryScreen';
 
+// Rates
+import RatesScreen from '../screens/RatesScreen';
+
+// Owner: dispatch and drivers
+import OwnerRideScreen from '../screens/owner/OwnerRideScreen';
+import AssignDriverScreen from '../screens/owner/AssignDriverScreen';
+import DriversScreen from '../screens/owner/DriversScreen';
+import DriverFormScreen from '../screens/owner/DriverFormScreen';
+import PhoneBookingScreen from '../screens/owner/PhoneBookingScreen';
+
 // Safety
 import SafetyScreen from '../screens/safety/SafetyScreen';
 import EmergencyContactsScreen from '../screens/safety/EmergencyContactsScreen';
@@ -70,6 +80,16 @@ export default function AppNavigator() {
           <Stack.Screen name="RideHistory" component={RideHistoryScreen} />
           <Stack.Screen name="Safety" component={SafetyScreen} />
           <Stack.Screen name="EmergencyContacts" component={EmergencyContactsScreen} />
+          <Stack.Screen name="Rates" component={RatesScreen} />
+          {user?.role === 'owner' && (
+            <>
+              <Stack.Screen name="OwnerRide" component={OwnerRideScreen} />
+              <Stack.Screen name="AssignDriver" component={AssignDriverScreen} />
+              <Stack.Screen name="Drivers" component={DriversScreen} />
+              <Stack.Screen name="DriverForm" component={DriverFormScreen} />
+              <Stack.Screen name="PhoneBooking" component={PhoneBookingScreen} />
+            </>
+          )}
         </>
       )}
     </Stack.Navigator>

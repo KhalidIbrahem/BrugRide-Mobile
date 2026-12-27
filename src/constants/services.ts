@@ -1,17 +1,15 @@
-export const services = [
+// Private tours as published on brugride.be. They are reserved by message or phone.
+export const tours = [
   {
-    title: 'Airport Transfers',
-    desc: 'Fixed rates to Brussels and Ostend airports.',
-    icon: 'airplane' as const,
+    title: 'Bruges Historic Highlights & Windmills',
+    duration: '2 hours',
+    price: 95,
+    highlights: 'Rozenhoedkaai, Minnewater, the Kruispoort windmills, Begijnhof and the city gates.',
   },
   {
-    title: 'City Tours',
-    desc: 'Explore the historic canals and belfry of Bruges.',
-    icon: 'business' as const,
-  },
-  {
-    title: 'Business VIP',
-    desc: 'Discreet and professional executive transport.',
-    icon: 'briefcase' as const,
+    title: 'Flemish Castles & Damme Scenic Canal Drive',
+    duration: '3.5 hours',
+    price: 155,
+    highlights: 'Loppem Castle, Tillegem Castle, the village of Damme and the Damse Vaart canal road.',
   },
 ];

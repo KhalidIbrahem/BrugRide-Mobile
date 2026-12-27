@@ -21,16 +21,18 @@ type Suggestion = PlaceResult & { saved?: boolean };
 
 const POPULAR: Suggestion[] = [
   { id: 'station', name: 'Bruges Train Station', address: 'Stationsplein, 8200 Brugge', latitude: 51.1974, longitude: 3.2175 },
-  { id: 'markt', name: 'Markt (Market Square)', address: 'Markt, 8000 Brugge', latitude: 51.2087, longitude: 3.2244 },
-  { id: 'bru', name: 'Brussels Airport', address: 'Brussels Airport, 1930 Zaventem', latitude: 50.8983, longitude: 4.4833 },
-  { id: 'ost', name: 'Ostend-Bruges Airport', address: 'Nieuwpoortsesteenweg, 8400 Oostende', latitude: 51.2003, longitude: 2.8739 },
-  { id: 'cruise', name: 'Zeebrugge Cruise Terminal', address: 'Rederskaai, 8380 Brugge', latitude: 51.3353, longitude: 3.2086 },
+  { id: 'markt', name: 'Markt (Market Square)', address: 'Markt, 8000 Brugge', latitude: 51.2082, longitude: 3.2243 },
+  { id: 'cruise', name: 'Zeebrugge Cruise Port Terminal', address: 'Rederskaai 60, 8380 Brugge', latitude: 51.3353, longitude: 3.2086 },
+  { id: 'bru', name: 'Brussels Airport (BRU)', address: 'Brussels Airport, 1930 Zaventem', latitude: 50.8984, longitude: 4.4825 },
+  { id: 'crl', name: 'Charleroi Airport (CRL)', address: 'Rue des Frères Wright 8, 6041 Charleroi', latitude: 50.4636, longitude: 4.4662 },
+  { id: 'ost', name: 'Ostend-Bruges Airport (OST)', address: 'Nieuwpoortsesteenweg, 8400 Oostende', latitude: 51.2003, longitude: 2.8739 },
+  { id: 'lille', name: 'Lille Europe Station (Eurostar / TGV)', address: 'Avenue Le Corbusier, 59777 Lille, France', latitude: 50.639, longitude: 3.0757 },
 ];
 
 export default function SelectDestinationScreen({ navigation }: any) {
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
-  const { pickup, setPickup, setDropoff } = useRide();
+  const { pickup, dropoff, setPickup, setDropoff } = useRide();
 
   // Without a known pickup point, ask for it first
   const [field, setField] = useState<Field>(pickup ? 'dropoff' : 'pickup');
@@ -58,7 +60,9 @@ export default function SelectDestinationScreen({ navigation }: any) {
     const location = { latitude: place.latitude, longitude: place.longitude, address: place.address, name: place.name };
     if (field === 'pickup') {
       setPickup(location);
-      edit('dropoff');
+      // A destination chosen earlier (a fixed rate, a saved place) stays: go on to the price
+      if (dropoff) navigation.navigate('SelectVehicle');
+      else edit('dropoff');
       return;
     }
     setDropoff(location);
@@ -112,7 +116,7 @@ export default function SelectDestinationScreen({ navigation }: any) {
         <View style={styles.inputs}>
           {renderField('pickup', pickup?.address, 'Pickup address', Colors.amber)}
           <View style={[styles.inputDivider, { backgroundColor: c.border }]} />
-          {renderField('dropoff', undefined, 'Where to?', '#ef4444')}
+          {renderField('dropoff', dropoff?.name || dropoff?.address, 'Where to?', '#ef4444')}
         </View>
       </View>
 

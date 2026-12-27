@@ -10,7 +10,7 @@ import {
 import { useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, PHONE_NUMBER, TOP_INSET } from '../../constants/theme';
+import { Colors, PHONE_NUMBER, TOP_INSET, WHATSAPP_URL } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { showDialog } from '../../components/Dialog';
 
@@ -78,7 +78,9 @@ export default function ProfileScreen({ navigation }: any) {
     {
       title: 'Help',
       items: [
+        { icon: 'pricetag-outline', label: 'Rates & tours', onPress: () => navigation.navigate('Rates') },
         { icon: 'call-outline', label: 'Call BrugRide', onPress: () => Linking.openURL(`tel:${PHONE_NUMBER}`) },
+        { icon: 'logo-whatsapp', label: 'WhatsApp', onPress: () => Linking.openURL(WHATSAPP_URL) },
         { icon: 'help-circle-outline', label: 'Contact us', onPress: () => Linking.openURL('https://www.brugride.be/contact') },
       ],
     },

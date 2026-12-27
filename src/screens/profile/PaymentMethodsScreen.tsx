@@ -7,7 +7,7 @@ import { api } from '../../services/api';
 import type { PaymentMethod } from '../../types';
 
 const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
-  cash: 'cash-outline',
+  cash: 'wallet-outline',
   card: 'card-outline',
 };
 
@@ -66,7 +66,7 @@ export default function PaymentMethodsScreen({ navigation }: any) {
         }
         ListFooterComponent={
           <Text style={[styles.note, { color: c.textSecondary }]}>
-            You pay your driver at the end of the ride. Paying by card in the app is not available yet.
+            You pay your driver at the end of the ride: cash, card or Payconiq. Nothing is charged in the app.
           </Text>
         }
       />

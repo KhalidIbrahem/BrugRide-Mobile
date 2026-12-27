@@ -4,9 +4,9 @@ import { Colors } from '../../constants/theme';
 import ActionButton from '../../components/ActionButton';
 
 const steps = [
-  { step: '1', title: 'Request', desc: 'Tell us where you are going' },
-  { step: '2', title: 'Ride', desc: 'Your driver picks you up' },
-  { step: '3', title: 'Arrive', desc: 'Pay at the end of the ride' },
+  { step: '1', title: 'Book', desc: 'Tell us where you are going and see the price first' },
+  { step: '2', title: 'Know your driver', desc: 'Name, car and number plate before pickup' },
+  { step: '3', title: 'Ride', desc: 'Pay your driver at the end: cash, card or Payconiq' },
 ];
 
 export default function WelcomeScreen({ navigation }: any) {
@@ -24,7 +24,7 @@ export default function WelcomeScreen({ navigation }: any) {
         <Text style={[styles.logo, { color: c.text }]}>
           Brug<Text style={{ color: Colors.amber }}>Ride</Text>
         </Text>
-        <Text style={[styles.tagline, { color: c.textSecondary }]}>Taxi & chauffeur in Bruges</Text>
+        <Text style={[styles.tagline, { color: c.textSecondary }]}>Taxi & chauffeur in Bruges · 24/7</Text>
       </View>
 
       <View style={styles.features}>

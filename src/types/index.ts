@@ -1,6 +1,8 @@
 export type User = {
   id: string;
   email: string;
+  /** 'owner' runs BrugRide: registers drivers and decides who drives each ride. */
+  role?: 'customer' | 'owner';
   firstName: string;
   lastName: string;
   phone?: string;
@@ -17,15 +19,14 @@ export type Location = {
   name?: string;
 };
 
-export type VehicleType = 'standard' | 'comfort' | 'vip';
+export type VehicleType = 'sedan' | 'vip' | 'van' | 'eco';
 
 export type Vehicle = {
   type: VehicleType;
   name: string;
   description: string;
   capacity: number;
-  priceMultiplier: number;
-  eta: number;
+  luggage: number;
   icon: string;
 };
 
@@ -49,6 +50,18 @@ export type Driver = {
   vehicleModel: string;
   vehicleColor: string;
   licensePlate: string;
+  /** Flemish driver pass number, when BrugRide has recorded it. */
+  permitNumber?: string;
+  /** True for the owner of BrugRide, who also drives. */
+  isOwner?: boolean;
+};
+
+/** One driver a ride has had. More than one entry means the driver changed. */
+export type DriverChange = {
+  driverName: string;
+  vehicle: string;
+  licensePlate: string;
+  at: string;
 };
 
 export type Ride = {
@@ -58,6 +71,12 @@ export type Ride = {
   vehicleType: VehicleType;
   status: RideStatus;
   driver?: Driver;
+  driverHistory?: DriverChange[];
+  /** Name of the fixed-rate route, when the price is fixed. */
+  fixedRoute?: string;
+  note?: string;
+  /** Public page that shows who is driving this ride. */
+  trackUrl?: string;
   fare: number;
   currency: string;
   distance: number;
@@ -87,4 +106,20 @@ export type EmergencyContact = {
   id: string;
   name: string;
   phone: string;
+};
+
+/** A driver as the owner manages them. */
+export type OwnerDriver = Omit<Driver, 'avatarUrl'> & {
+  vehicleType: VehicleType;
+  isOwner: boolean;
+  isActive: boolean;
+  /** Rides this driver has right now. */
+  activeRides: number;
+};
+
+/** A ride as the owner sees it: with the customer and how it was booked. */
+export type OwnerRide = Ride & {
+  source: 'app' | 'phone';
+  customer: { name: string; phone?: string; email?: string };
+  cancelReason?: string;
 };

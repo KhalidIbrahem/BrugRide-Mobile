@@ -6,21 +6,20 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Linking,
-  Platform,
-  Share,
+  ScrollView,
 } from 'react-native';
 import { useEffect } from 'react';
-import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../../constants/theme';
+import { Colors, PHONE_NUMBER, TOP_INSET } from '../../constants/theme';
 import { useRide } from '../../context/RideContext';
 import { api } from '../../services/api';
+import { clock, shareText } from '../../services/share';
 import ActionButton from '../../components/ActionButton';
 import { showDialog } from '../../components/Dialog';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: keyof typeof Ionicons.glyphMap }> = {
-  searching: { label: 'Finding your driver...', color: '#b45309', icon: 'search' },
-  driver_assigned: { label: 'Driver assigned', color: '#15803d', icon: 'checkmark-circle' },
+  searching: { label: 'BrugRide is confirming your driver', color: '#b45309', icon: 'time' },
+  driver_assigned: { label: 'Your driver is confirmed', color: '#15803d', icon: 'checkmark-circle' },
   driver_arriving: { label: 'Your driver is on the way', color: '#1d4ed8', icon: 'car' },
   in_progress: { label: 'On the way to your destination', color: '#6d28d9', icon: 'navigate' },
   completed: { label: 'Ride completed', color: '#15803d', icon: 'checkmark-done-circle' },
@@ -49,7 +48,12 @@ export default function RideTrackingScreen({ navigation }: any) {
       stopPolling();
       navigation.replace('RideCompleted');
     } else if (rideStatus === 'cancelled') {
+      // The customer's own cancel clears the ride; reaching this means BrugRide cancelled it.
       stopPolling();
+      showDialog('BrugRide cancelled this ride', 'Sorry about that. Call us and we will arrange another taxi for you.', [
+        { text: 'Close', style: 'cancel' },
+        { text: 'Call BrugRide', onPress: () => Linking.openURL(`tel:${PHONE_NUMBER}`) },
+      ]);
       navigation.popToTop();
     }
   }, [rideStatus, navigation, stopPolling]);
@@ -63,8 +67,15 @@ export default function RideTrackingScreen({ navigation }: any) {
   }
 
   const status = STATUS_CONFIG[currentRide.status] || STATUS_CONFIG.searching;
+  const waiting = currentRide.status === 'searching';
   const canCancel = ['searching', 'driver_assigned', 'driver_arriving'].includes(currentRide.status);
-  const driver = currentRide.status !== 'searching' ? currentRide.driver : undefined;
+  const driver = waiting ? undefined : currentRide.driver;
+  const car = driver ? [driver.vehicleColor, driver.vehicleMake, driver.vehicleModel].filter(Boolean).join(' ') : '';
+
+  // More than one driver on record means the ride was handed over
+  const history = currentRide.driverHistory ?? [];
+  const previous = history.length > 1 ? history[history.length - 2] : null;
+  const latest = history[history.length - 1];
 
   const handleCancel = () => {
     showDialog('Cancel this ride?', undefined, [
@@ -97,90 +108,125 @@ export default function RideTrackingScreen({ navigation }: any) {
     ]);
   };
 
-  const handleShareTrip = async () => {
+  const handleShareTrip = () => {
     const message =
-      `I'm in a BrugRide taxi from ${currentRide.pickup.address} to ${currentRide.dropoff.address}.` +
-      (driver ? ` Driver: ${driver.firstName}. Car: ${driver.vehicleColor} ${driver.vehicleMake} ${driver.vehicleModel}, plate ${driver.licensePlate}.` : '');
-    try {
-      if (Platform.OS === 'web' && !(navigator as any).share) {
-        await Clipboard.setStringAsync(message);
-        showDialog('Copied', 'Your trip details are copied. Paste them in a message to someone you trust.');
-        return;
-      }
-      await Share.share({ message });
-    } catch (e: any) {
-      if (e?.name !== 'AbortError') showDialog('Your trip details', message);
-    }
+      `I'm taking a BrugRide taxi from ${currentRide.pickup.address} to ${currentRide.dropoff.address}.` +
+      (driver ? ` Driver: ${driver.firstName} ${driver.lastName}.` : '') +
+      (car ? ` Car: ${car}.` : '') +
+      (driver?.licensePlate ? ` Number plate: ${driver.licensePlate}.` : '') +
+      (currentRide.trackUrl ? ` Follow my ride: ${currentRide.trackUrl}` : '');
+    shareText(message, 'Your trip details are copied. Paste them in a message to someone you trust.');
   };
 
   return (
     <View style={[styles.container, { backgroundColor: c.background }]}>
-      {/* Status */}
-      <View style={[styles.statusArea, { backgroundColor: c.surface }]}>
-        <Ionicons name={status.icon} size={72} color={status.color} />
-        {currentRide.status === 'searching' && <ActivityIndicator color={Colors.amber} style={{ marginTop: 16 }} />}
-      </View>
-
       <View style={[styles.statusBar, { backgroundColor: status.color }]}>
+        <Ionicons name={status.icon} size={26} color="#fff" />
         <Text style={styles.statusText}>{status.label}</Text>
+        {waiting && <ActivityIndicator color="#fff" />}
       </View>
 
       {isDemo && (
         <Text style={styles.demo}>Demo mode: this trip is simulated. No real taxi is coming.</Text>
       )}
 
-      {/* Details */}
-      <View style={[styles.bottomCard, { backgroundColor: c.card }]}>
-        {driver && (
-          <View style={[styles.driverSection, { borderBottomColor: c.border }]}>
-            <View style={[styles.driverAvatar, { backgroundColor: c.surface }]}>
-              <Ionicons name="person" size={28} color={c.textSecondary} />
-            </View>
-            <View style={styles.driverInfo}>
-              <Text style={[styles.driverName, { color: c.text }]}>
-                {driver.firstName} {driver.lastName}
-              </Text>
-              <Text style={[styles.driverVehicle, { color: c.textSecondary }]}>
-                {driver.vehicleColor} {driver.vehicleMake} {driver.vehicleModel}
-              </Text>
-              <Text style={[styles.licensePlate, { color: c.text }]}>{driver.licensePlate}</Text>
-            </View>
-            <View style={styles.driverActions}>
-              <TouchableOpacity
-                style={[styles.actionCircle, { backgroundColor: c.surface }]}
-                onPress={() => Linking.openURL(`tel:${driver.phone}`)}
-                accessibilityLabel="Call driver"
-              >
-                <Ionicons name="call" size={18} color={Colors.amber} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.actionCircle, { backgroundColor: c.surface }]}
-                onPress={() => Linking.openURL(`sms:${driver.phone}`)}
-                accessibilityLabel="Message driver"
-              >
-                <Ionicons name="chatbubble" size={18} color={Colors.amber} />
-              </TouchableOpacity>
-            </View>
+      <ScrollView contentContainerStyle={styles.content}>
+        {waiting && !isDemo && (
+          <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+            <Text style={[styles.cardTitle, { color: c.text }]}>Your request is with BrugRide</Text>
+            <Text style={[styles.cardText, { color: c.textSecondary }]}>
+              {"As soon as your driver is confirmed, you see the driver's name, car and number plate here. In a hurry? Call us."}
+            </Text>
+            <ActionButton
+              label="Call BrugRide"
+              onPress={() => Linking.openURL(`tel:${PHONE_NUMBER}`)}
+              variant="secondary"
+              style={{ borderRadius: 14, marginTop: 4 }}
+            />
           </View>
         )}
 
-        <View style={styles.routeSection}>
+        {driver && previous && latest && (
+          <View style={styles.changed} accessibilityRole="alert">
+            <Ionicons name="swap-horizontal" size={20} color="#78350f" />
+            <Text style={styles.changedText}>
+              <Text style={{ fontWeight: '700' }}>Your driver changed at {clock(latest.at)}. </Text>
+              {previous.driverName} could not take this ride, so BrugRide asked {driver.firstName} {driver.lastName} to drive you.
+            </Text>
+          </View>
+        )}
+
+        {driver && (
+          <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+            <View style={styles.driverRow}>
+              <View style={[styles.driverAvatar, { backgroundColor: c.surface }]}>
+                <Ionicons name="person" size={28} color={c.textSecondary} />
+              </View>
+              <View style={styles.driverInfo}>
+                <Text style={[styles.driverLabel, { color: c.textSecondary }]}>Your driver</Text>
+                <Text style={[styles.driverName, { color: c.text }]}>
+                  {driver.firstName} {driver.lastName}
+                </Text>
+                <Text style={styles.badge}>
+                  {driver.isOwner ? 'Owner of BrugRide' : 'Registered by BrugRide'}
+                </Text>
+              </View>
+              <View style={styles.driverActions}>
+                <TouchableOpacity
+                  style={[styles.actionCircle, { backgroundColor: c.surface }]}
+                  onPress={() => Linking.openURL(`tel:${driver.phone}`)}
+                  accessibilityLabel="Call driver"
+                >
+                  <Ionicons name="call" size={18} color={Colors.amber} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionCircle, { backgroundColor: c.surface }]}
+                  onPress={() => Linking.openURL(`sms:${driver.phone}`)}
+                  accessibilityLabel="Message driver"
+                >
+                  <Ionicons name="chatbubble" size={18} color={Colors.amber} />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {!!car && <Text style={[styles.car, { color: c.text }]}>{car}</Text>}
+            {!!driver.licensePlate && (
+              <View style={styles.plate}>
+                <Text style={styles.plateText}>{driver.licensePlate}</Text>
+              </View>
+            )}
+            {!!driver.permitNumber && (
+              <Text style={[styles.cardText, { color: c.textSecondary }]}>Driver pass {driver.permitNumber}</Text>
+            )}
+            <Text style={[styles.cardText, { color: c.textSecondary }]}>
+              {driver.licensePlate
+                ? 'Before you get in, check that the driver and the number plate match.'
+                : "Before you get in, ask the driver for their name. If it doesn't match, call BrugRide."}
+            </Text>
+          </View>
+        )}
+
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
           <View style={styles.routeRow}>
             <View style={[styles.dot, { backgroundColor: Colors.amber }]} />
-            <Text style={[styles.routeText, { color: c.text }]} numberOfLines={1}>
+            <Text style={[styles.routeText, { color: c.text }]} numberOfLines={2}>
               {currentRide.pickup.address}
             </Text>
           </View>
           <View style={styles.routeRow}>
             <View style={[styles.dot, { backgroundColor: '#ef4444' }]} />
-            <Text style={[styles.routeText, { color: c.text }]} numberOfLines={1}>
+            <Text style={[styles.routeText, { color: c.text }]} numberOfLines={2}>
               {currentRide.dropoff.address}
             </Text>
           </View>
-          <Text style={[styles.fareText, { color: c.textSecondary }]}>
-            Estimated fare: <Text style={{ color: c.text, fontWeight: '700' }}>€{currentRide.fare.toFixed(2)}</Text>
+          <Text style={[styles.cardText, { color: c.textSecondary }]}>
+            {currentRide.fixedRoute ? 'Fixed rate' : 'Estimated fare'}:{' '}
+            <Text style={{ color: c.text, fontWeight: '700' }}>€{currentRide.fare.toFixed(0)}</Text>
             {' · '}{currentRide.paymentMethod.label}
           </Text>
+          {!!currentRide.note && (
+            <Text style={[styles.cardText, { color: c.textSecondary }]}>Your note: {currentRide.note}</Text>
+          )}
         </View>
 
         <View style={styles.safetyRow}>
@@ -197,37 +243,58 @@ export default function RideTrackingScreen({ navigation }: any) {
         {canCancel && (
           <ActionButton label="Cancel ride" onPress={handleCancel} variant="secondary" style={{ borderRadius: 16 }} />
         )}
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  statusArea: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 120 },
-  statusBar: { alignItems: 'center', justifyContent: 'center', paddingVertical: 14, paddingHorizontal: 16 },
-  statusText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  demo: { color: '#b45309', backgroundColor: '#fef3c7', padding: 10, fontSize: 13, textAlign: 'center' },
-  bottomCard: { padding: 20, gap: 16 },
-  driverSection: {
+  statusBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
+    justifyContent: 'center',
+    gap: 10,
+    paddingTop: TOP_INSET,
+    paddingBottom: 18,
+    paddingHorizontal: 16,
   },
+  statusText: { color: '#fff', fontSize: 17, fontWeight: '700', flexShrink: 1 },
+  demo: { color: '#b45309', backgroundColor: '#fef3c7', padding: 10, fontSize: 13, textAlign: 'center' },
+  content: { padding: 20, gap: 14 },
+  card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
+  cardTitle: { fontSize: 17, fontWeight: '700' },
+  cardText: { fontSize: 14, lineHeight: 20 },
+  changed: {
+    flexDirection: 'row',
+    gap: 10,
+    backgroundColor: '#fef3c7',
+    borderRadius: 16,
+    padding: 14,
+  },
+  changedText: { flex: 1, color: '#78350f', fontSize: 14, lineHeight: 20 },
+  driverRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   driverAvatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   driverInfo: { flex: 1 },
-  driverName: { fontSize: 17, fontWeight: '700' },
-  driverVehicle: { fontSize: 14, marginTop: 2 },
-  licensePlate: { fontSize: 15, fontWeight: '800', marginTop: 2, letterSpacing: 1 },
+  driverLabel: { fontSize: 12 },
+  driverName: { fontSize: 19, fontWeight: '800' },
+  badge: { color: '#b45309', fontSize: 13, fontWeight: '700', marginTop: 2 },
   driverActions: { flexDirection: 'row', gap: 10 },
   actionCircle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  routeSection: { gap: 10 },
+  car: { fontSize: 16, fontWeight: '600' },
+  plate: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#fafafa',
+    borderColor: '#171717',
+    borderWidth: 2,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  plateText: { color: '#171717', fontSize: 20, fontWeight: '800', letterSpacing: 2 },
   routeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   routeText: { flex: 1, fontSize: 14, fontWeight: '500' },
-  fareText: { fontSize: 14, marginTop: 4 },
   safetyRow: { flexDirection: 'row', gap: 12 },
   safetyBtn: {
     flex: 1,
