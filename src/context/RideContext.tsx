@@ -1,9 +1,11 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
+import { AppState, Platform } from 'react-native';
 import { api, type FareEstimate } from '../services/api';
 import { useAuth } from './AuthContext';
 import type { Ride, Location, VehicleType, PaymentMethod } from '../types';
 
 const POLL_MS = 3000;
+const BG_POLL_MS = 10_000;
 
 export const isActiveRide = (ride: Ride | null): ride is Ride =>
   !!ride && ride.status !== 'completed' && ride.status !== 'cancelled';
@@ -43,7 +45,6 @@ export function RideProvider({ children }: { children: ReactNode }) {
 }
 
 function RideStateProvider({ userId, children }: { userId?: string; children: ReactNode }) {
-
   const [pickup, setPickup] = useState<Location | null>(null);
   const [dropoff, setDropoff] = useState<Location | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleType>('sedan');
@@ -54,17 +55,27 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
   const [isBooking, setIsBooking] = useState(false);
   const [isDemo, setIsDemo] = useState(false);
 
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollCleanupRef = useRef<(() => void) | null>(null);
+  const bookingRef = useRef(false);
   const rideRef = useRef<Ride | null>(null);
   useEffect(() => {
     rideRef.current = currentRide;
   }, [currentRide]);
 
   const stopPolling = useCallback(() => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
+    if (pollCleanupRef.current) {
+      pollCleanupRef.current();
+      pollCleanupRef.current = null;
     }
+  }, []);
+
+  const fetchLatestRide = useCallback(async () => {
+    const id = rideRef.current?.id;
+    if (!id) return;
+    try {
+      const updated = await api.rides.get(id);
+      if (rideRef.current?.id === id) setCurrentRide(updated);
+    } catch {}
   }, []);
 
   // Pick up a ride that is still going, for example after closing the app
@@ -85,6 +96,44 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
     };
   }, [userId, stopPolling]);
 
+  // Keep an active ride fresh even when the customer navigates back to HomeScreen
+  const activeRideId = isActiveRide(currentRide) ? currentRide.id : null;
+  useEffect(() => {
+    if (!activeRideId) return;
+    const timer = setInterval(() => {
+      if (!pollCleanupRef.current) fetchLatestRide();
+    }, BG_POLL_MS);
+
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') fetchLatestRide();
+    });
+    const onWake = () => {
+      if (typeof document === 'undefined' || !document.hidden) fetchLatestRide();
+    };
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'BRUGRIDE_PUSH_RECEIVED' || event.data?.type === 'BRUGRIDE_PUSH_OPEN') {
+        fetchLatestRide();
+      }
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      document.addEventListener('visibilitychange', onWake);
+      window.addEventListener('focus', onWake);
+      window.addEventListener('online', onWake);
+      navigator.serviceWorker?.addEventListener('message', onSwMessage);
+    }
+
+    return () => {
+      clearInterval(timer);
+      appSub.remove();
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        document.removeEventListener('visibilitychange', onWake);
+        window.removeEventListener('focus', onWake);
+        window.removeEventListener('online', onWake);
+        navigator.serviceWorker?.removeEventListener('message', onSwMessage);
+      }
+    };
+  }, [activeRideId, fetchLatestRide]);
+
   const fetchEstimate = useCallback(async () => {
     if (!pickup || !dropoff) return;
     setIsEstimating(true);
@@ -102,6 +151,8 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
 
   const bookRide = useCallback(async (paymentMethod: PaymentMethod | null) => {
     if (!pickup || !dropoff) throw new Error('Choose a pickup point and a destination first.');
+    if (bookingRef.current) throw new Error('Sending your ride request...');
+    bookingRef.current = true;
     setIsBooking(true);
     try {
       const ride = await api.rides.create({
@@ -118,6 +169,7 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
       setCurrentRide(ride);
       return ride;
     } finally {
+      bookingRef.current = false;
       setIsBooking(false);
     }
   }, [pickup, dropoff, selectedVehicle, note]);
@@ -132,15 +184,10 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
 
   const pollRideStatus = useCallback(() => {
     stopPolling();
-    pollRef.current = setInterval(async () => {
-      const id = rideRef.current?.id;
-      if (!id) return;
-      try {
-        const updated = await api.rides.get(id);
-        if (rideRef.current?.id === id) setCurrentRide(updated);
-      } catch {}
-    }, POLL_MS);
-  }, [stopPolling]);
+    fetchLatestRide();
+    const timer = setInterval(fetchLatestRide, POLL_MS);
+    pollCleanupRef.current = () => clearInterval(timer);
+  }, [stopPolling, fetchLatestRide]);
 
   const rateRide = useCallback(async (rating: number) => {
     const ride = rideRef.current;

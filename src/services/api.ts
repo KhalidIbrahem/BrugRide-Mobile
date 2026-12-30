@@ -184,6 +184,7 @@ export const api = {
 
   /** For the owner of BrugRide only. */
   owner: {
+    summary: () => request<{ waitingCount: number; activeCount: number; latestWaitingAt: string | null }>('/owner/summary'),
     drivers: () => request<OwnerDriver[]>('/owner/drivers'),
     addDriver: (data: DriverInput) => post<OwnerDriver>('/owner/drivers', data),
     updateDriver: (id: string, data: Partial<DriverInput> & { isActive?: boolean }) =>
@@ -194,6 +195,15 @@ export const api = {
     assign: (rideId: string, driverId: string) => post<OwnerRide>(`/owner/rides/${rideId}/assign`, { driverId }),
     setStatus: (rideId: string, status: RideStatus) => post<OwnerRide>(`/owner/rides/${rideId}/status`, { status }),
     phoneBooking: (data: PhoneBooking) => post<OwnerRide & { warning?: string }>('/owner/rides', data),
+  },
+
+  push: {
+    vapidPublicKey: () => request<{ publicKey: string | null }>('/push/vapid-public-key'),
+    subscribe: (data: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+      post<{ ok: true }>('/push/subscribe', data),
+    unsubscribe: (endpoint: string) =>
+      request<{ ok: true }>('/push/subscribe', { method: 'DELETE', body: { endpoint } }),
+    test: () => post<{ sent: number; failed: number; removed: number }>('/push/test'),
   },
 
   geo: {

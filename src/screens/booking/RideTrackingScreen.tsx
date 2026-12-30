@@ -8,9 +8,10 @@ import {
   Linking,
   ScrollView,
 } from 'react-native';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, PHONE_NUMBER, TOP_INSET } from '../../constants/theme';
+import { Colors, PHONE_NUMBER, TOP_INSET, whatsappUrl } from '../../constants/theme';
+import { useDispatchAlert } from '../../context/DispatchAlertContext';
 import { useRide } from '../../context/RideContext';
 import { api } from '../../services/api';
 import { clock, shareText } from '../../services/share';
@@ -29,9 +30,13 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: keyof 
 export default function RideTrackingScreen({ navigation }: any) {
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
-  const { currentRide, cancelRide, pollRideStatus, stopPolling, isDemo } = useRide();
+  const { currentRide, cancelRide, pollRideStatus, stopPolling, reset, isDemo } = useRide();
+  const { pushStatus, enablePush } = useDispatchAlert();
+  const [enablingPush, setEnablingPush] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const rideId = currentRide?.id;
   const rideStatus = currentRide?.status;
+  const rideCreatedAt = currentRide?.createdAt;
 
   useEffect(() => {
     if (!rideId) {
@@ -44,19 +49,31 @@ export default function RideTrackingScreen({ navigation }: any) {
   }, [rideId, navigation, pollRideStatus, stopPolling]);
 
   useEffect(() => {
+    if (rideStatus !== 'searching' || !rideCreatedAt) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [rideStatus, rideCreatedAt]);
+
+  const waitMinutes =
+    rideStatus === 'searching' && rideCreatedAt
+      ? Math.max(0, Math.floor((nowMs - new Date(rideCreatedAt).getTime()) / 60_000))
+      : 0;
+
+  useEffect(() => {
     if (rideStatus === 'completed') {
       stopPolling();
       navigation.replace('RideCompleted');
     } else if (rideStatus === 'cancelled') {
-      // The customer's own cancel clears the ride; reaching this means BrugRide cancelled it.
+      // The customer's own cancel clears the ride; reaching this means BrugRide cancelled or expired it.
       stopPolling();
+      reset();
       showDialog('BrugRide cancelled this ride', 'Sorry about that. Call us and we will arrange another taxi for you.', [
         { text: 'Close', style: 'cancel' },
         { text: 'Call BrugRide', onPress: () => Linking.openURL(`tel:${PHONE_NUMBER}`) },
       ]);
       navigation.popToTop();
     }
-  }, [rideStatus, navigation, stopPolling]);
+  }, [rideStatus, navigation, stopPolling, reset]);
 
   if (!currentRide) {
     return (
@@ -132,17 +149,47 @@ export default function RideTrackingScreen({ navigation }: any) {
 
       <ScrollView contentContainerStyle={styles.content}>
         {waiting && !isDemo && (
-          <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-            <Text style={[styles.cardTitle, { color: c.text }]}>Your request is with BrugRide</Text>
-            <Text style={[styles.cardText, { color: c.textSecondary }]}>
-              {"As soon as your driver is confirmed, you see the driver's name, car and number plate here. In a hurry? Call us."}
+          <View style={[styles.card, { backgroundColor: c.card, borderColor: waitMinutes >= 3 ? Colors.amber : c.border }]}>
+            <Text style={[styles.cardTitle, { color: c.text }]}>
+              {waitMinutes >= 3 ? 'Taking a little longer than usual' : 'Your request is with BrugRide'}
             </Text>
+            <Text style={[styles.cardText, { color: c.textSecondary }]}>
+              {waitMinutes >= 3
+                ? 'Our drivers may be finishing a trip. Message us on WhatsApp or call for immediate confirmation.'
+                : "As soon as your driver is confirmed, you see the driver's name, car and number plate here. In a hurry? Call us."}
+            </Text>
+            {pushStatus === 'default' && (
+              <ActionButton
+                label={enablingPush ? 'Enabling...' : 'Notify me when driver is confirmed'}
+                onPress={async () => {
+                  if (enablingPush) return;
+                  setEnablingPush(true);
+                  try {
+                    await enablePush();
+                  } catch {} finally {
+                    setEnablingPush(false);
+                  }
+                }}
+                variant="amber"
+                style={{ borderRadius: 14, marginTop: 4 }}
+              />
+            )}
             <ActionButton
               label="Call BrugRide"
               onPress={() => Linking.openURL(`tel:${PHONE_NUMBER}`)}
               variant="secondary"
               style={{ borderRadius: 14, marginTop: 4 }}
             />
+            {waitMinutes >= 3 && (
+              <ActionButton
+                label="Message BrugRide on WhatsApp"
+                onPress={() => Linking.openURL(whatsappUrl(
+                  `Hello BrugRide, I requested a taxi from ${currentRide.pickup.address} to ${currentRide.dropoff.address}. Could you confirm my driver?`
+                ))}
+                variant="amber"
+                style={{ borderRadius: 14, marginTop: 4 }}
+              />
+            )}
           </View>
         )}
 

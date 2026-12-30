@@ -6,6 +6,7 @@ import ProfileScreen from '../screens/profile/ProfileScreen';
 import RideHistoryScreen from '../screens/history/RideHistoryScreen';
 import DispatchScreen from '../screens/owner/DispatchScreen';
 import { useAuth } from '../context/AuthContext';
+import { useDispatchAlert } from '../context/DispatchAlertContext';
 import { Colors } from '../constants/theme';
 
 const Tab = createBottomTabNavigator();
@@ -20,10 +21,13 @@ const tabIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
 export default function TabNavigator() {
   const scheme = useColorScheme();
   const { user } = useAuth();
+  const { waitingCount } = useDispatchAlert();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
+  const isOwner = user?.role === 'owner';
 
   return (
     <Tab.Navigator
+      initialRouteName={isOwner ? 'Dispatch' : 'HomeTab'}
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, size }) => (
           <Ionicons
@@ -46,8 +50,16 @@ export default function TabNavigator() {
     >
       <Tab.Screen name="HomeTab" component={HomeScreen} options={{ tabBarLabel: 'Home' }} />
       <Tab.Screen name="Activity" component={RideHistoryScreen} options={{ tabBarLabel: 'Activity' }} />
-      {user?.role === 'owner' && (
-        <Tab.Screen name="Dispatch" component={DispatchScreen} options={{ tabBarLabel: 'Dispatch' }} />
+      {isOwner && (
+        <Tab.Screen
+          name="Dispatch"
+          component={DispatchScreen}
+          options={{
+            tabBarLabel: 'Dispatch',
+            tabBarBadge: waitingCount > 0 ? waitingCount : undefined,
+            tabBarBadgeStyle: { backgroundColor: '#dc2626', color: '#fff', fontWeight: '700' },
+          }}
+        />
       )}
       <Tab.Screen name="ProfileTab" component={ProfileScreen} options={{ tabBarLabel: 'Account' }} />
     </Tab.Navigator>

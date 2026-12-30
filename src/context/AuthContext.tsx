@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from 'react';
 import * as storage from '../services/storage';
 import { api, setUnauthorizedHandler } from '../services/api';
+import { unsubscribeFromPush } from '../services/push';
 import type { User } from '../types';
 
 type AuthState = {
@@ -21,11 +22,19 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
+  const signingOutRef = useRef(false);
 
   const signOut = useCallback(async () => {
-    await storage.deleteToken();
-    await storage.deleteUser();
-    setUser(null);
+    if (signingOutRef.current) return;
+    signingOutRef.current = true;
+    try {
+      await unsubscribeFromPush().catch(() => {});
+      await storage.deleteToken();
+      await storage.deleteUser();
+      setUser(null);
+    } finally {
+      signingOutRef.current = false;
+    }
   }, []);
 
   useEffect(() => {

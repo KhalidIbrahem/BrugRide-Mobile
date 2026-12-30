@@ -1,6 +1,7 @@
 import { Platform, StyleSheet, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { AuthProvider } from './src/context/AuthContext';
+import { DispatchAlertProvider } from './src/context/DispatchAlertContext';
 import { RideProvider } from './src/context/RideContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { DialogHost } from './src/components/Dialog';
@@ -8,16 +9,18 @@ import { DialogHost } from './src/components/Dialog';
 export default function App() {
   return (
     <AuthProvider>
-      <RideProvider>
-        <View style={styles.page}>
-          <View style={styles.frame}>
-            <NavigationContainer documentTitle={{ formatter: () => 'BrugRide' }}>
-              <AppNavigator />
-            </NavigationContainer>
+      <DispatchAlertProvider>
+        <RideProvider>
+          <View style={styles.page}>
+            <View style={styles.frame}>
+              <NavigationContainer documentTitle={{ formatter: () => 'BrugRide' }}>
+                <AppNavigator />
+              </NavigationContainer>
+            </View>
           </View>
-        </View>
-        <DialogHost />
-      </RideProvider>
+          <DialogHost />
+        </RideProvider>
+      </DispatchAlertProvider>
     </AuthProvider>
   );
 }

@@ -17,13 +17,18 @@ export default function EditProfileScreen({ navigation }: any) {
   const [loading, setLoading] = useState(false);
 
   const handleSave = async () => {
+    const trimmedPhone = phone.trim();
     if (!firstName.trim()) {
       showDialog('Required', 'First name is required.');
       return;
     }
+    if (trimmedPhone && !/^[+0-9 ()./-]{6,50}$/.test(trimmedPhone)) {
+      showDialog('Check phone number', 'Please enter a valid phone number.');
+      return;
+    }
     setLoading(true);
     try {
-      await updateProfile({ firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim() || undefined });
+      await updateProfile({ firstName: firstName.trim(), lastName: lastName.trim(), phone: trimmedPhone });
       navigation.goBack();
     } catch (e: any) {
       showDialog("We couldn't save your profile", e.message);

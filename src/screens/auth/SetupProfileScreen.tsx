@@ -16,8 +16,13 @@ export default function SetupProfileScreen() {
   const [loading, setLoading] = useState(false);
 
   const handleSave = async () => {
+    const trimmedPhone = phone.trim();
     if (!firstName.trim()) {
       showDialog('Required', 'Please enter your first name.');
+      return;
+    }
+    if (!/^[+0-9 ()./-]{6,50}$/.test(trimmedPhone)) {
+      showDialog('Phone number needed', 'Please enter a valid phone number so your driver can reach you at pickup.');
       return;
     }
     setLoading(true);
@@ -25,7 +30,7 @@ export default function SetupProfileScreen() {
       await updateProfile({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        phone: phone.trim() || undefined,
+        phone: trimmedPhone,
       });
     } catch (e: any) {
       showDialog("We couldn't save your profile", e.message);
@@ -63,7 +68,7 @@ export default function SetupProfileScreen() {
           />
           <TextInput
             style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
-            placeholder="Phone number (optional)"
+            placeholder="Phone number * (e.g. +32 470 12 34 56)"
             placeholderTextColor={c.textSecondary}
             keyboardType="phone-pad"
             value={phone}
