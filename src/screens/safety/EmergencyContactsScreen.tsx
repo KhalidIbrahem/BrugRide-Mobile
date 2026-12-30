@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, TOP_INSET } from '../../constants/theme';
 import { api } from '../../services/api';
 import { showDialog } from '../../components/Dialog';
+import { sanitizeDialNumber } from '../../utils/phone';
 import type { EmergencyContact } from '../../types';
 
 export default function EmergencyContactsScreen({ navigation }: any) {
@@ -83,7 +84,15 @@ export default function EmergencyContactsScreen({ navigation }: any) {
               <Text style={[styles.contactName, { color: c.text }]}>{item.name}</Text>
               <Text style={[styles.contactPhone, { color: c.textSecondary }]}>{item.phone}</Text>
             </View>
-            <TouchableOpacity onPress={() => Linking.openURL(`tel:${item.phone}`)} accessibilityLabel={`Call ${item.name}`} hitSlop={8} style={{ marginRight: 12 }}>
+            <TouchableOpacity
+              onPress={() => {
+                const dial = sanitizeDialNumber(item.phone);
+                if (dial) Linking.openURL(`tel:${dial}`).catch(() => {});
+              }}
+              accessibilityLabel={`Call ${item.name}`}
+              hitSlop={8}
+              style={{ marginRight: 12 }}
+            >
               <Ionicons name="call" size={20} color={Colors.amber} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => handleRemove(item)} accessibilityLabel={`Remove ${item.name}`} hitSlop={8}>
@@ -104,6 +113,7 @@ export default function EmergencyContactsScreen({ navigation }: any) {
             style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
             placeholder="Contact Name"
             placeholderTextColor={c.textSecondary}
+            maxLength={100}
             value={name}
             onChangeText={setName}
           />
@@ -112,6 +122,7 @@ export default function EmergencyContactsScreen({ navigation }: any) {
             placeholder="Phone Number"
             placeholderTextColor={c.textSecondary}
             keyboardType="phone-pad"
+            maxLength={50}
             value={phone}
             onChangeText={setPhone}
           />

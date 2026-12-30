@@ -131,14 +131,22 @@ export type PhoneBooking = {
 type LatLng = { lat: number; lng: number };
 
 export const api = {
-  config: () => request<{ demoRides: boolean }>('/config'),
+  config: () => request<{ demoRides: boolean; turnstileSiteKey?: string | null }>('/config'),
   rates: () => request<Rates>('/rates'),
 
   auth: {
-    requestCode: (email: string) =>
-      post<{ sessionId: string; delivery: 'email' | 'console' }>('/auth/code', { email }),
+    requestCode: (email: string, turnstileToken?: string) =>
+      post<{ sessionId: string; delivery: 'email' | 'console' }>(
+        '/auth/code',
+        turnstileToken ? { email, turnstileToken } : { email }
+      ),
     verifyCode: (sessionId: string, code: string, email: string) =>
       post<{ token: string; user: User }>('/auth/verify', { sessionId, code, email }),
+    logout: (pushEndpoint?: string, allDevices?: boolean) =>
+      post<{ ok?: boolean }>('/auth/logout', {
+        ...(pushEndpoint ? { pushEndpoint } : {}),
+        ...(allDevices ? { allDevices } : {}),
+      }),
     me: () => request<User>('/auth/me'),
     updateProfile: (data: Partial<Pick<User, 'firstName' | 'lastName' | 'phone'>>) =>
       request<User>('/auth/me', { method: 'PATCH', body: data }),
@@ -193,7 +201,10 @@ export const api = {
     rides: (scope: 'open' | 'recent') => request<{ rides: OwnerRide[] }>(`/owner/rides?scope=${scope}`),
     ride: (id: string) => request<OwnerRide>(`/owner/rides/${id}`),
     assign: (rideId: string, driverId: string) => post<OwnerRide>(`/owner/rides/${rideId}/assign`, { driverId }),
-    setStatus: (rideId: string, status: RideStatus) => post<OwnerRide>(`/owner/rides/${rideId}/status`, { status }),
+    setStatus: (rideId: string, status: RideStatus, silent?: boolean) =>
+      post<OwnerRide>(`/owner/rides/${rideId}/status`, silent ? { status, silent: true } : { status }),
+    banUser: (userId: string) =>
+      post<{ banned: true; cancelledRides: number }>(`/owner/users/${userId}/ban`),
     phoneBooking: (data: PhoneBooking) => post<OwnerRide & { warning?: string }>('/owner/rides', data),
   },
 
@@ -208,6 +219,7 @@ export const api = {
 
   geo: {
     search: (q: string) => request<PlaceResult[]>(`/geo/search?q=${encodeURIComponent(q)}`),
-    reverse: (lat: number, lng: number) => request<{ address: string | null }>(`/geo/reverse?lat=${lat}&lng=${lng}`),
+    reverse: (lat: number, lng: number) =>
+      request<{ address: string | null; inServiceArea?: boolean }>(`/geo/reverse?lat=${lat}&lng=${lng}`),
   },
 };

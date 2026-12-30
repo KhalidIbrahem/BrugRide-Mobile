@@ -6,6 +6,7 @@ import { Colors } from '../../constants/theme';
 import { vehicleName } from '../../constants/vehicles';
 import { api } from '../../services/api';
 import { clock, shareText, stamp, whatsappNumber } from '../../services/share';
+import { sanitizeDialNumber } from '../../utils/phone';
 import type { OwnerRide, RideStatus } from '../../types';
 import ScreenHeader from '../../components/ScreenHeader';
 import ActionButton from '../../components/ActionButton';
@@ -46,12 +47,28 @@ export default function OwnerRideScreen({ navigation, route }: any) {
   const open = !['completed', 'cancelled'].includes(ride.status);
   const canChangeDriver = ['searching', 'driver_assigned', 'driver_arriving'].includes(ride.status);
   const history = ride.driverHistory ?? [];
+  const customerDial = sanitizeDialNumber(customer.phone);
+  const customerWhatsApp = customer.phone ? whatsappNumber(customer.phone) : null;
+  const driverDial = sanitizeDialNumber(driver?.phone);
 
-  const move = async (status: RideStatus) => {
+  const safeTrackUrl = (() => {
+    if (typeof ride.trackUrl !== 'string') return '';
+    try {
+      const parsed = new URL(ride.trackUrl.trim());
+      if (parsed.protocol === 'https:' || (__DEV__ && parsed.protocol === 'http:')) {
+        return parsed.toString();
+      }
+    } catch {
+      // ignore invalid URL
+    }
+    return '';
+  })();
+
+  const move = async (status: RideStatus, silent = false) => {
     if (busy) return;
     setBusy(true);
     try {
-      setRide(await api.owner.setStatus(ride.id, status));
+      setRide(await api.owner.setStatus(ride.id, status, silent));
     } catch (e: any) {
       showDialog("That didn't work", e.message);
       load();
@@ -61,21 +78,70 @@ export default function OwnerRideScreen({ navigation, route }: any) {
   };
 
   const confirmCancel = () => {
+    if (ride.status === 'searching') {
+      showDialog(
+        'Cancel this ride?',
+        'Choose whether to notify the customer, or cancel silently if this request is spam.',
+        [
+          { text: 'Keep ride', style: 'cancel' },
+          { text: 'Cancel & notify customer', style: 'destructive', onPress: () => move('cancelled', false) },
+          { text: 'Cancel as spam (silent)', style: 'destructive', onPress: () => move('cancelled', true) },
+        ]
+      );
+      return;
+    }
     showDialog('Cancel this ride?', 'The customer sees that BrugRide cancelled the ride.', [
       { text: 'Keep ride', style: 'cancel' },
-      { text: 'Cancel ride', style: 'destructive', onPress: () => move('cancelled') },
+      { text: 'Cancel ride', style: 'destructive', onPress: () => move('cancelled', false) },
     ]);
+  };
+
+  const confirmBanUser = () => {
+    if (!ride.userId || busy) return;
+    const targetUserId = ride.userId;
+    showDialog(
+      'Block this user?',
+      `This will block ${customer.name} from booking rides and silently cancel their open ride requests.`,
+      [
+        { text: 'Keep active', style: 'cancel' },
+        {
+          text: 'Block user',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              const res = await api.owner.banUser(targetUserId);
+              showDialog(
+                'User blocked',
+                res.cancelledRides > 0
+                  ? `This user is now blocked and ${res.cancelledRides} open ride${res.cancelledRides === 1 ? '' : 's'} were cancelled.`
+                  : 'This user is now blocked from booking rides.'
+              );
+              load();
+            } catch (e: any) {
+              showDialog("We couldn't block this user", e.message);
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const driverMessage = driver
     ? `BrugRide: your driver is ${driverFullName(driver)}` +
       (carOf(driver) ? `, ${carOf(driver)}` : '') +
       (driver.licensePlate ? `, number plate ${driver.licensePlate}` : '') +
-      `. Follow your ride: ${ride.trackUrl}`
+      (safeTrackUrl ? `. Follow your ride: ${safeTrackUrl}` : '')
     : '';
 
   const copyLink = async () => {
-    await Clipboard.setStringAsync(ride.trackUrl ?? '');
+    if (!safeTrackUrl) {
+      showDialog('Link unavailable', 'No tracking link is available for this ride yet.');
+      return;
+    }
+    await Clipboard.setStringAsync(safeTrackUrl);
     showDialog('Link copied', 'Paste it in a message to the customer. It shows who is driving, the car and the number plate.');
   };
 
@@ -104,14 +170,32 @@ export default function OwnerRideScreen({ navigation, route }: any) {
           <Text style={[styles.label, { color: c.textSecondary }]}>Customer</Text>
           <Text style={[styles.strong, { color: c.text }]}>{customer.name}</Text>
           {!!customer.phone && (
-            <TouchableOpacity style={styles.linkRow} onPress={() => Linking.openURL(`tel:${customer.phone}`)}>
-              <Ionicons name="call" size={16} color={Colors.amber} />
-              <Text style={[styles.text, { color: c.text }]}>{customer.phone}</Text>
-            </TouchableOpacity>
+            customerDial ? (
+              <TouchableOpacity
+                style={styles.linkRow}
+                onPress={() => Linking.openURL(`tel:${customerDial}`).catch(() => {})}
+              >
+                <Ionicons name="call" size={16} color={Colors.amber} />
+                <Text style={[styles.text, { color: c.text }]}>{customer.phone}</Text>
+              </TouchableOpacity>
+            ) : (
+              <Text style={[styles.text, { color: c.textSecondary }]}>{customer.phone}</Text>
+            )
           )}
           {!!customer.email && <Text style={[styles.text, { color: c.textSecondary }]}>{customer.email}</Text>}
           {ride.source === 'web' && !!ride.reference && (
             <Text style={[styles.text, { color: c.textSecondary }]}>Reference {ride.reference}</Text>
+          )}
+          {ride.source === 'app' && !!ride.userId && (
+            <TouchableOpacity
+              onPress={confirmBanUser}
+              style={styles.blockRow}
+              accessibilityRole="button"
+              disabled={busy}
+            >
+              <Ionicons name="ban-outline" size={15} color="#dc2626" />
+              <Text style={styles.blockText}>Block this user</Text>
+            </TouchableOpacity>
           )}
         </View>
 
@@ -150,10 +234,17 @@ export default function OwnerRideScreen({ navigation, route }: any) {
               <Text style={[styles.text, { color: c.textSecondary }]}>
                 {[carOf(driver), driver.licensePlate].filter(Boolean).join(' · ') || 'Car and number plate not added yet'}
               </Text>
-              <TouchableOpacity style={styles.linkRow} onPress={() => Linking.openURL(`tel:${driver.phone}`)}>
-                <Ionicons name="call" size={16} color={Colors.amber} />
-                <Text style={[styles.text, { color: c.text }]}>{driver.phone}</Text>
-              </TouchableOpacity>
+              {driverDial ? (
+                <TouchableOpacity
+                  style={styles.linkRow}
+                  onPress={() => Linking.openURL(`tel:${driverDial}`).catch(() => {})}
+                >
+                  <Ionicons name="call" size={16} color={Colors.amber} />
+                  <Text style={[styles.text, { color: c.text }]}>{driver.phone}</Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={[styles.text, { color: c.textSecondary }]}>{driver.phone}</Text>
+              )}
             </>
           ) : (
             <Text style={[styles.text, { color: c.text }]}>
@@ -190,23 +281,29 @@ export default function OwnerRideScreen({ navigation, route }: any) {
                 : 'Send the customer a link that shows the driver, the car and the number plate:'}
             </Text>
             <View style={styles.sendRow}>
-              {!!customer.phone && (
+              {!!customerWhatsApp && (
                 <ActionButton
                   label="WhatsApp"
                   variant="secondary"
-                  onPress={() => Linking.openURL(`https://wa.me/${whatsappNumber(customer.phone!)}?text=${encodeURIComponent(driverMessage)}`)}
+                  onPress={() =>
+                    Linking.openURL(`https://wa.me/${customerWhatsApp}?text=${encodeURIComponent(driverMessage)}`).catch(() => {})
+                  }
                   style={styles.sendBtn}
                 />
               )}
-              {!!customer.phone && (
+              {!!customerDial && (
                 <ActionButton
                   label="SMS"
                   variant="secondary"
-                  onPress={() => Linking.openURL(`sms:${customer.phone}?&body=${encodeURIComponent(driverMessage)}`)}
+                  onPress={() =>
+                    Linking.openURL(`sms:${customerDial}?&body=${encodeURIComponent(driverMessage)}`).catch(() => {})
+                  }
                   style={styles.sendBtn}
                 />
               )}
-              <ActionButton label="Copy link" variant="secondary" onPress={copyLink} style={styles.sendBtn} />
+              {!!safeTrackUrl && (
+                <ActionButton label="Copy link" variant="secondary" onPress={copyLink} style={styles.sendBtn} />
+              )}
               <ActionButton
                 label="Share"
                 variant="secondary"
@@ -250,4 +347,6 @@ const styles = StyleSheet.create({
   sendBtn: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16 },
   cancel: { alignItems: 'center', padding: 14 },
   cancelText: { color: '#dc2626', fontSize: 15, fontWeight: '600' },
+  blockRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 8, alignSelf: 'flex-start' },
+  blockText: { color: '#dc2626', fontSize: 13, fontWeight: '600' },
 });

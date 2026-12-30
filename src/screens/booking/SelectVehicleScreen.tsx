@@ -7,14 +7,18 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   ScrollView,
+  Linking,
 } from 'react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../../constants/theme';
+import { Colors, PHONE_NUMBER, whatsappUrl } from '../../constants/theme';
+import { useAuth } from '../../context/AuthContext';
 import { useRide } from '../../context/RideContext';
 import { vehicles } from '../../constants/vehicles';
 import { api } from '../../services/api';
+import { isValidPhone, sanitizeDialNumber } from '../../utils/phone';
+import { haversineKm, isValidServiceTrip } from '../../utils/geofence';
 import type { VehicleType, PaymentMethod } from '../../types';
 import ActionButton from '../../components/ActionButton';
 import ScreenHeader from '../../components/ScreenHeader';
@@ -23,6 +27,7 @@ import { showDialog } from '../../components/Dialog';
 export default function SelectVehicleScreen({ navigation }: any) {
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
+  const { user } = useAuth();
   const {
     pickup, dropoff, selectedVehicle, setSelectedVehicle, note, setNote,
     estimate, isEstimating, fetchEstimate,
@@ -30,10 +35,12 @@ export default function SelectVehicleScreen({ navigation }: any) {
   } = useRide();
 
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
+  const tripAllowed = !!(pickup && dropoff && isValidServiceTrip(pickup, dropoff));
+  const tripTooClose = !!(pickup && dropoff && haversineKm(pickup, dropoff) < 0.10);
 
   useEffect(() => {
-    fetchEstimate();
-  }, [fetchEstimate]);
+    if (tripAllowed) fetchEstimate();
+  }, [fetchEstimate, tripAllowed]);
 
   useFocusEffect(useCallback(() => {
     api.payments.list()
@@ -41,14 +48,80 @@ export default function SelectVehicleScreen({ navigation }: any) {
       .catch(() => {});
   }, []));
 
+  const openCustomTripWhatsApp = () => {
+    const text =
+      pickup && dropoff
+        ? `Hello BrugRide, I would like to inquire about a custom trip from ${pickup.address} to ${dropoff.address}.`
+        : 'Hello BrugRide, I would like to inquire about a custom taxi trip.';
+    Linking.openURL(whatsappUrl(text)).catch(() => {});
+  };
+
+  const callBrugRide = () => {
+    const dial = sanitizeDialNumber(PHONE_NUMBER);
+    if (dial) Linking.openURL(`tel:${dial}`).catch(() => {});
+  };
+
   const handleBook = async () => {
-    if (isBooking || !estimate) return;
-    try {
-      await bookRide(payment);
-      navigation.reset({ index: 1, routes: [{ name: 'Main' }, { name: 'RideTracking' }] });
-    } catch (e: any) {
-      showDialog("We couldn't book your ride", e.message);
+    if (isBooking || !pickup || !dropoff) return;
+
+    if (!isValidServiceTrip(pickup, dropoff)) {
+      if (haversineKm(pickup, dropoff) < 0.10) {
+        showDialog(
+          'Pickup and destination are too close',
+          'Please choose a different destination so we can dispatch your taxi.'
+        );
+      } else {
+        showDialog(
+          'Outside our service area',
+          'BrugRide operates in Bruges and Belgium, including transfers to nearby European airports and stations. For custom long-distance trips, contact us on WhatsApp or by phone.',
+          [
+            { text: 'Close', style: 'cancel' },
+            { text: 'WhatsApp', onPress: openCustomTripWhatsApp },
+            { text: 'Call BrugRide', onPress: callBrugRide },
+          ]
+        );
+      }
+      return;
     }
+
+    if (!isValidPhone(user?.phone ?? '')) {
+      showDialog(
+        'Phone number required',
+        'Please add a valid phone number to your profile so your driver can reach you at pickup.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Add phone', onPress: () => navigation.navigate('EditProfile') },
+        ]
+      );
+      return;
+    }
+
+    if (!estimate) return;
+    const fare = estimate.fares[selectedVehicle];
+    const fareLabel = fare
+      ? `€${fare} (${estimate.fixed[selectedVehicle] ? 'fixed rate' : 'estimated'})`
+      : 'Metered';
+    const pickupLabel = pickup.name || pickup.address;
+    const dropoffLabel = dropoff.name || dropoff.address;
+
+    showDialog(
+      'Request taxi now?',
+      `From: ${pickupLabel}\nTo: ${dropoffLabel}\nFare: ${fareLabel}\nPhone: ${user!.phone!.trim()}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Confirm ride',
+          onPress: async () => {
+            try {
+              await bookRide(payment);
+              navigation.reset({ index: 1, routes: [{ name: 'Main' }, { name: 'RideTracking' }] });
+            } catch (e: any) {
+              showDialog("We couldn't book your ride", e.message);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const getFare = (type: VehicleType) => {
@@ -83,7 +156,7 @@ export default function SelectVehicleScreen({ navigation }: any) {
               {dropoff?.name || dropoff?.address}
             </Text>
           </View>
-          {estimate && (
+          {tripAllowed && estimate && (
             <Text style={[styles.routeInfo, { color: c.textSecondary }]}>
               About {estimate.distance} km · {estimate.duration} min
             </Text>
@@ -91,7 +164,24 @@ export default function SelectVehicleScreen({ navigation }: any) {
         </View>
 
         {/* Vehicle options */}
-        {isEstimating ? (
+        {!tripAllowed && pickup && dropoff ? (
+          <View style={styles.loading}>
+            <Text style={[styles.loadingText, { color: c.text, fontWeight: '700', textAlign: 'center' }]}>
+              {tripTooClose ? 'Pickup and destination are too close' : 'Outside our Bruges & Belgium service area'}
+            </Text>
+            <Text style={[styles.loadingText, { color: c.textSecondary, textAlign: 'center', lineHeight: 22 }]}>
+              {tripTooClose
+                ? 'Choose a different pickup or destination address.'
+                : 'BrugRide operates in Bruges and Belgium (plus transfers to nearby airports). Contact us directly for custom trips.'}
+            </Text>
+            {!tripTooClose && (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <ActionButton label="WhatsApp" onPress={openCustomTripWhatsApp} variant="amber" />
+                <ActionButton label="Call BrugRide" onPress={callBrugRide} variant="secondary" />
+              </View>
+            )}
+          </View>
+        ) : isEstimating ? (
           <View style={styles.loading}>
             <ActivityIndicator size="large" color={Colors.amber} />
             <Text style={[styles.loadingText, { color: c.textSecondary }]}>Calculating fares...</Text>
@@ -176,7 +266,13 @@ export default function SelectVehicleScreen({ navigation }: any) {
             label={isBooking ? 'Sending...' : 'Request ride'}
             onPress={handleBook}
             variant="amber"
-            style={{ flex: 1, borderRadius: 16, paddingVertical: 18, paddingHorizontal: 12, opacity: estimate ? 1 : 0.5 }}
+            style={{
+              flex: 1,
+              borderRadius: 16,
+              paddingVertical: 18,
+              paddingHorizontal: 12,
+              opacity: tripAllowed && estimate ? 1 : 0.5,
+            }}
           />
         </View>
       </View>

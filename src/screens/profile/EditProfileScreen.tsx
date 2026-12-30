@@ -5,6 +5,7 @@ import { Colors, TOP_INSET } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import ActionButton from '../../components/ActionButton';
 import { showDialog } from '../../components/Dialog';
+import { isValidPhone } from '../../utils/phone';
 
 export default function EditProfileScreen({ navigation }: any) {
   const scheme = useColorScheme();
@@ -22,8 +23,8 @@ export default function EditProfileScreen({ navigation }: any) {
       showDialog('Required', 'First name is required.');
       return;
     }
-    if (trimmedPhone && !/^[+0-9 ()./-]{6,50}$/.test(trimmedPhone)) {
-      showDialog('Check phone number', 'Please enter a valid phone number.');
+    if (!isValidPhone(trimmedPhone)) {
+      showDialog('Phone number needed', 'Please enter a valid phone number so your driver can reach you at pickup.');
       return;
     }
     setLoading(true);
@@ -52,6 +53,7 @@ export default function EditProfileScreen({ navigation }: any) {
           <Text style={[styles.label, { color: c.textSecondary }]}>First Name</Text>
           <TextInput
             style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
+            maxLength={100}
             value={firstName}
             onChangeText={setFirstName}
           />
@@ -60,6 +62,7 @@ export default function EditProfileScreen({ navigation }: any) {
           <Text style={[styles.label, { color: c.textSecondary }]}>Last Name</Text>
           <TextInput
             style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
+            maxLength={100}
             value={lastName}
             onChangeText={setLastName}
           />
@@ -71,9 +74,10 @@ export default function EditProfileScreen({ navigation }: any) {
           </View>
         </View>
         <View>
-          <Text style={[styles.label, { color: c.textSecondary }]}>Phone (optional)</Text>
+          <Text style={[styles.label, { color: c.textSecondary }]}>Phone *</Text>
           <TextInput
             style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
+            maxLength={50}
             value={phone}
             onChangeText={setPhone}
             keyboardType="phone-pad"

@@ -98,18 +98,18 @@ export default function DriverFormScreen({ navigation, route }: any) {
             : 'Customers see the name, car and number plate exactly as you enter them here.'}
         </Text>
 
-        <Field label="Full name" value={name} onChangeText={setName} placeholder="First and last name" autoCapitalize="words" />
-        <Field label="Phone" value={phone} onChangeText={setPhone} placeholder="+32 ..." keyboardType="phone-pad" />
-        <Field label="Number plate" value={licensePlate} onChangeText={setPlate} placeholder="1-ABC-123" autoCapitalize="characters" />
+        <Field label="Full name" value={name} onChangeText={setName} placeholder="First and last name" autoCapitalize="words" maxLength={120} />
+        <Field label="Phone" value={phone} onChangeText={setPhone} placeholder="+32 ..." keyboardType="phone-pad" maxLength={50} />
+        <Field label="Number plate" value={licensePlate} onChangeText={setPlate} placeholder="1-ABC-123" autoCapitalize="characters" maxLength={30} />
         <View style={styles.pair}>
           <View style={{ flex: 1 }}>
-            <Field label="Car make" value={vehicleMake} onChangeText={setMake} placeholder="Mercedes" />
+            <Field label="Car make" value={vehicleMake} onChangeText={setMake} placeholder="Mercedes" maxLength={60} />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="Model" value={vehicleModel} onChangeText={setModel} placeholder="E-Class" />
+            <Field label="Model" value={vehicleModel} onChangeText={setModel} placeholder="E-Class" maxLength={60} />
           </View>
         </View>
-        <Field label="Colour" value={vehicleColor} onChangeText={setColor} placeholder="Black" />
+        <Field label="Colour" value={vehicleColor} onChangeText={setColor} placeholder="Black" maxLength={40} />
 
         <View style={{ gap: 6 }}>
           <Text style={[styles.label, { color: c.textSecondary }]}>Vehicle class</Text>
@@ -122,6 +122,7 @@ export default function DriverFormScreen({ navigation, route }: any) {
           onChangeText={setPermit}
           placeholder="Number on the driver pass"
           hint="Shown to the customer next to the driver's name."
+          maxLength={60}
         />
 
         <ActionButton

@@ -1,9 +1,11 @@
 import { View, Text, TextInput, StyleSheet, useColorScheme, KeyboardAvoidingView, Platform } from 'react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Colors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
+import { api } from '../../services/api';
 import ActionButton from '../../components/ActionButton';
 import { showDialog } from '../../components/Dialog';
+import TurnstileWidget from '../../components/TurnstileWidget';
 
 const isValidEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
@@ -14,6 +16,30 @@ export default function EmailLoginScreen({ navigation }: any) {
 
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [configLoading, setConfigLoading] = useState(Platform.OS === 'web');
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const configPromiseRef = useRef<Promise<string | null> | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    let cancelled = false;
+    const p = api.config()
+      .then((cfg) => {
+        const key = cfg.turnstileSiteKey?.trim() || null;
+        if (!cancelled) setTurnstileSiteKey(key);
+        return key;
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (!cancelled) setConfigLoading(false);
+      });
+    configPromiseRef.current = p;
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSend = async () => {
     if (loading) return;
@@ -22,11 +48,43 @@ export default function EmailLoginScreen({ navigation }: any) {
       showDialog('Check your email address', 'Please enter a valid email address.');
       return;
     }
+
+    let activeSiteKey = turnstileSiteKey;
+    if (Platform.OS === 'web' && configLoading && configPromiseRef.current) {
+      activeSiteKey = await configPromiseRef.current;
+    }
+
+    if (Platform.OS === 'web' && activeSiteKey && !turnstileToken) {
+      setTurnstileReset((n) => n + 1);
+      showDialog('Verification needed', 'Please complete the security check before continuing.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const { sessionId, delivery } = await requestCode(trimmed);
-      navigation.navigate('OTPVerify', { email: trimmed, sessionId, delivery });
+      const { sessionId, delivery } = await requestCode(trimmed, turnstileToken ?? undefined);
+      setTurnstileToken(null);
+      setTurnstileReset((n) => n + 1);
+      navigation.navigate('OTPVerify', {
+        email: trimmed,
+        sessionId,
+        delivery,
+        turnstileSiteKey: activeSiteKey,
+      });
     } catch (e: any) {
+      if (Platform.OS === 'web' && e?.status === 400 && !activeSiteKey) {
+        const refreshed = await api.config().catch(() => null);
+        const refreshedKey = refreshed?.turnstileSiteKey?.trim() || null;
+        if (refreshedKey) {
+          setTurnstileSiteKey(refreshedKey);
+          setTurnstileToken(null);
+          setTurnstileReset((n) => n + 1);
+          showDialog('Verification needed', 'Please complete the security check below, then try again.');
+          return;
+        }
+      }
+      setTurnstileToken(null);
+      setTurnstileReset((n) => n + 1);
       showDialog("We couldn't send your code", e.message);
     } finally {
       setLoading(false);
@@ -53,12 +111,23 @@ export default function EmailLoginScreen({ navigation }: any) {
           textContentType="emailAddress"
           autoCapitalize="none"
           autoCorrect={false}
+          maxLength={254}
           value={email}
           onChangeText={setEmail}
           onSubmitEditing={handleSend}
           returnKeyType="go"
           autoFocus
         />
+
+        {Platform.OS === 'web' && !!turnstileSiteKey && (
+          <TurnstileWidget
+            siteKey={turnstileSiteKey}
+            action="auth"
+            resetKey={turnstileReset}
+            onToken={setTurnstileToken}
+            onExpire={() => setTurnstileToken(null)}
+          />
+        )}
 
         <ActionButton
           label={loading ? 'Sending...' : 'Continue'}

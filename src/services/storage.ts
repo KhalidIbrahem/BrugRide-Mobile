@@ -46,7 +46,18 @@ export async function saveUser(user: object) {
 
 export async function getUser() {
   const data = await getItem(USER_KEY);
-  return data ? JSON.parse(data) : null;
+  if (!data) return null;
+  try {
+    const parsed = JSON.parse(data);
+    if (!parsed || typeof parsed !== 'object') {
+      await deleteItem(USER_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    await deleteItem(USER_KEY);
+    return null;
+  }
 }
 
 export async function deleteUser() {

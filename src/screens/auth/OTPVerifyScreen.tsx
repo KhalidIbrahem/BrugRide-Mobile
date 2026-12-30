@@ -1,15 +1,16 @@
-import { View, Text, TextInput, StyleSheet, useColorScheme, TouchableOpacity } from 'react-native';
+import { View, Text, TextInput, StyleSheet, useColorScheme, TouchableOpacity, Platform } from 'react-native';
 import { useEffect, useState } from 'react';
 import { Colors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import ActionButton from '../../components/ActionButton';
 import { showDialog } from '../../components/Dialog';
+import TurnstileWidget from '../../components/TurnstileWidget';
 
 const CODE_LENGTH = 6;
 const RESEND_WAIT = 30;
 
 export default function OTPVerifyScreen({ route, navigation }: any) {
-  const { email } = route.params;
+  const { email, turnstileSiteKey } = route.params;
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
   const { verifyCode, requestCode } = useAuth();
@@ -19,6 +20,8 @@ export default function OTPVerifyScreen({ route, navigation }: any) {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [wait, setWait] = useState(RESEND_WAIT);
+  const [resendToken, setResendToken] = useState<string | null>(null);
+  const [resendTurnstileReset, setResendTurnstileReset] = useState(0);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -50,13 +53,22 @@ export default function OTPVerifyScreen({ route, navigation }: any) {
 
   const resend = async () => {
     if (wait > 0) return;
+    if (Platform.OS === 'web' && turnstileSiteKey && !resendToken) {
+      setResendTurnstileReset((n) => n + 1);
+      showDialog('Verification needed', 'Please complete the security check below to send a new code.');
+      return;
+    }
     setWait(RESEND_WAIT);
     try {
-      const next = await requestCode(email);
+      const next = await requestCode(email, resendToken ?? undefined);
       setSessionId(next.sessionId);
       setDelivery(next.delivery);
       setCode('');
+      setResendToken(null);
+      setResendTurnstileReset((n) => n + 1);
     } catch (e: any) {
+      setResendToken(null);
+      setResendTurnstileReset((n) => n + 1);
       showDialog("We couldn't send a new code", e.message);
     }
   };
@@ -69,7 +81,7 @@ export default function OTPVerifyScreen({ route, navigation }: any) {
           Enter the 6-digit code we sent to {email}
         </Text>
 
-        {delivery === 'console' && (
+        {__DEV__ && delivery === 'console' && (
           <Text style={[styles.notice, { color: c.text, borderColor: Colors.amber }]}>
             Test mode: email sending is not set up on this server, so no email was sent. The code is shown in the
             server window.
@@ -97,6 +109,16 @@ export default function OTPVerifyScreen({ route, navigation }: any) {
           variant="amber"
           style={{ width: '100%', borderRadius: 16, paddingVertical: 18, marginTop: 24 }}
         />
+
+        {Platform.OS === 'web' && !!turnstileSiteKey && wait === 0 && (
+          <TurnstileWidget
+            siteKey={turnstileSiteKey}
+            action="auth"
+            resetKey={resendTurnstileReset}
+            onToken={setResendToken}
+            onExpire={() => setResendToken(null)}
+          />
+        )}
 
         <TouchableOpacity onPress={resend} disabled={wait > 0} style={styles.link}>
           <Text style={{ color: wait > 0 ? c.textSecondary : Colors.amber, fontSize: 15, fontWeight: '600' }}>

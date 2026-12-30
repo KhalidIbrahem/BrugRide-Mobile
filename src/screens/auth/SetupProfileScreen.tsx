@@ -4,6 +4,7 @@ import { Colors } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import ActionButton from '../../components/ActionButton';
 import { showDialog } from '../../components/Dialog';
+import { isValidPhone } from '../../utils/phone';
 
 export default function SetupProfileScreen() {
   const scheme = useColorScheme();
@@ -21,7 +22,7 @@ export default function SetupProfileScreen() {
       showDialog('Required', 'Please enter your first name.');
       return;
     }
-    if (!/^[+0-9 ()./-]{6,50}$/.test(trimmedPhone)) {
+    if (!isValidPhone(trimmedPhone)) {
       showDialog('Phone number needed', 'Please enter a valid phone number so your driver can reach you at pickup.');
       return;
     }
@@ -55,6 +56,7 @@ export default function SetupProfileScreen() {
             style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
             placeholder="First Name *"
             placeholderTextColor={c.textSecondary}
+            maxLength={100}
             value={firstName}
             onChangeText={setFirstName}
             autoFocus
@@ -63,6 +65,7 @@ export default function SetupProfileScreen() {
             style={[styles.input, { backgroundColor: c.surface, color: c.text }]}
             placeholder="Last Name"
             placeholderTextColor={c.textSecondary}
+            maxLength={100}
             value={lastName}
             onChangeText={setLastName}
           />
@@ -71,6 +74,7 @@ export default function SetupProfileScreen() {
             placeholder="Phone number * (e.g. +32 470 12 34 56)"
             placeholderTextColor={c.textSecondary}
             keyboardType="phone-pad"
+            maxLength={50}
             value={phone}
             onChangeText={setPhone}
           />

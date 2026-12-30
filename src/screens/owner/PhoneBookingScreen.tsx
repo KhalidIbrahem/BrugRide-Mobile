@@ -96,8 +96,8 @@ export default function PhoneBookingScreen({ navigation }: any) {
           After saving you get a link to send to the customer. It shows who is driving, the car and the number plate.
         </Text>
 
-        <Field label="Customer name" value={customerName} onChangeText={setName} placeholder="Name" autoCapitalize="words" />
-        <Field label="Customer phone" value={customerPhone} onChangeText={setPhone} placeholder="+32 ..." keyboardType="phone-pad" />
+        <Field label="Customer name" value={customerName} onChangeText={setName} placeholder="Name" autoCapitalize="words" maxLength={120} />
+        <Field label="Customer phone" value={customerPhone} onChangeText={setPhone} placeholder="+32 ..." keyboardType="phone-pad" maxLength={50} />
         <Field
           label="Customer email (optional)"
           value={customerEmail}
@@ -105,10 +105,11 @@ export default function PhoneBookingScreen({ navigation }: any) {
           placeholder="name@example.com"
           keyboardType="email-address"
           autoCapitalize="none"
+          maxLength={254}
           hint="With an email, the driver details are sent to the customer automatically."
         />
-        <Field label="Pickup" value={pickupAddress} onChangeText={setPickup} placeholder="Address, hotel or station" />
-        <Field label="Destination" value={dropoffAddress} onChangeText={setDropoff} placeholder="Address or airport" />
+        <Field label="Pickup" value={pickupAddress} onChangeText={setPickup} placeholder="Address, hotel or station" maxLength={300} />
+        <Field label="Destination" value={dropoffAddress} onChangeText={setDropoff} placeholder="Address or airport" maxLength={300} />
 
         <View style={{ gap: 6 }}>
           <Text style={[styles.label, { color: c.textSecondary }]}>Vehicle class</Text>
@@ -121,8 +122,9 @@ export default function PhoneBookingScreen({ navigation }: any) {
           onChangeText={setFare}
           placeholder="65"
           keyboardType="decimal-pad"
+          maxLength={12}
         />
-        <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="Pickup time, flight number, luggage" />
+        <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="Pickup time, flight number, luggage" maxLength={300} />
 
         <View style={{ gap: 6 }}>
           <Text style={[styles.label, { color: c.textSecondary }]}>Driver</Text>

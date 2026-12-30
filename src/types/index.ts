@@ -122,6 +122,8 @@ export type OwnerDriver = Omit<Driver, 'avatarUrl'> & {
 /** A ride as the owner sees it: with the customer and how it was booked. */
 export type OwnerRide = Ride & {
   source: 'app' | 'phone' | 'web';
+  /** App user id when the ride was booked in the app. */
+  userId?: string;
   /** Short code the customer can quote, for example on the phone. */
   reference?: string;
   customer: { name: string; phone?: string; email?: string };

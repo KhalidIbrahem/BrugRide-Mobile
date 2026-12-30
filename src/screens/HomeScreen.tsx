@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { isActiveRide, useRide } from '../context/RideContext';
 import { getCurrentLocation, reverseGeocode } from '../services/location';
 import { api } from '../services/api';
+import { isInExtendedZone } from '../utils/geofence';
 import type { Location, SavedPlace } from '../types';
 
 const greeting = () => {
@@ -25,10 +26,14 @@ const greeting = () => {
   return 'Good evening';
 };
 
-/** Where the customer is now, with its address, or null when the phone cannot or may not tell. */
-async function findPickup(): Promise<Location | null> {
+/** Where the customer is now, with its address, or null when unavailable or outside BrugRide's service area. */
+async function findPickup(): Promise<{ location: Location | null; outsideArea: boolean }> {
   const coords = await getCurrentLocation();
-  return coords ? { ...coords, address: await reverseGeocode(coords) } : null;
+  if (!coords) return { location: null, outsideArea: false };
+  if (!isInExtendedZone(coords.latitude, coords.longitude)) {
+    return { location: null, outsideArea: true };
+  }
+  return { location: { ...coords, address: await reverseGeocode(coords) }, outsideArea: false };
 }
 
 export default function HomeScreen({ navigation }: any) {
@@ -37,13 +42,15 @@ export default function HomeScreen({ navigation }: any) {
   const { user } = useAuth();
   const { pickup, setPickup, setDropoff, currentRide } = useRide();
   const [locating, setLocating] = useState(true);
+  const [outsideArea, setOutsideArea] = useState(false);
   const [places, setPlaces] = useState<SavedPlace[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     findPickup().then((found) => {
       if (cancelled) return;
-      if (found) setPickup(found);
+      setOutsideArea(found.outsideArea);
+      if (found.location) setPickup(found.location);
       setLocating(false);
     });
     return () => {
@@ -54,7 +61,9 @@ export default function HomeScreen({ navigation }: any) {
   const locateAgain = async () => {
     setLocating(true);
     const found = await findPickup();
-    if (found) setPickup(found);
+    setOutsideArea(found.outsideArea);
+    if (found.location) setPickup(found.location);
+    else if (found.outsideArea) setPickup(null);
     setLocating(false);
   };
 
@@ -132,7 +141,11 @@ export default function HomeScreen({ navigation }: any) {
               <View style={styles.locationTextContainer}>
                 <Text style={[styles.locationLabel, { color: c.textSecondary }]}>Pickup</Text>
                 <Text style={[styles.locationAddress, { color: c.text }]} numberOfLines={1}>
-                  {locating ? 'Finding your location...' : pickup?.address || "We couldn't find your location"}
+                  {locating
+                    ? 'Finding your location...'
+                    : pickup?.address || (outsideArea
+                      ? 'Outside Bruges area — enter a pickup address in Belgium'
+                      : "We couldn't find your location")}
                 </Text>
               </View>
               {locating ? (

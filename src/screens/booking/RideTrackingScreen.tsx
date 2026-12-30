@@ -15,6 +15,7 @@ import { useDispatchAlert } from '../../context/DispatchAlertContext';
 import { useRide } from '../../context/RideContext';
 import { api } from '../../services/api';
 import { clock, shareText } from '../../services/share';
+import { sanitizeDialNumber } from '../../utils/phone';
 import ActionButton from '../../components/ActionButton';
 import { showDialog } from '../../components/Dialog';
 
@@ -69,7 +70,13 @@ export default function RideTrackingScreen({ navigation }: any) {
       reset();
       showDialog('BrugRide cancelled this ride', 'Sorry about that. Call us and we will arrange another taxi for you.', [
         { text: 'Close', style: 'cancel' },
-        { text: 'Call BrugRide', onPress: () => Linking.openURL(`tel:${PHONE_NUMBER}`) },
+        {
+          text: 'Call BrugRide',
+          onPress: () => {
+            const dial = sanitizeDialNumber(PHONE_NUMBER);
+            if (dial) Linking.openURL(`tel:${dial}`).catch(() => {});
+          },
+        },
       ]);
       navigation.popToTop();
     }
@@ -119,7 +126,7 @@ export default function RideTrackingScreen({ navigation }: any) {
         style: 'destructive',
         onPress: () => {
           api.safety.recordSOS(currentRide.id).catch(() => {});
-          Linking.openURL('tel:112');
+          Linking.openURL('tel:112').catch(() => {});
         },
       },
     ]);
@@ -176,16 +183,21 @@ export default function RideTrackingScreen({ navigation }: any) {
             )}
             <ActionButton
               label="Call BrugRide"
-              onPress={() => Linking.openURL(`tel:${PHONE_NUMBER}`)}
+              onPress={() => {
+                const dial = sanitizeDialNumber(PHONE_NUMBER);
+                if (dial) Linking.openURL(`tel:${dial}`).catch(() => {});
+              }}
               variant="secondary"
               style={{ borderRadius: 14, marginTop: 4 }}
             />
             {waitMinutes >= 3 && (
               <ActionButton
                 label="Message BrugRide on WhatsApp"
-                onPress={() => Linking.openURL(whatsappUrl(
-                  `Hello BrugRide, I requested a taxi from ${currentRide.pickup.address} to ${currentRide.dropoff.address}. Could you confirm my driver?`
-                ))}
+                onPress={() => {
+                  Linking.openURL(whatsappUrl(
+                    `Hello BrugRide, I requested a taxi from ${currentRide.pickup.address} to ${currentRide.dropoff.address}. Could you confirm my driver?`
+                  )).catch(() => {});
+                }}
                 variant="amber"
                 style={{ borderRadius: 14, marginTop: 4 }}
               />
@@ -221,14 +233,20 @@ export default function RideTrackingScreen({ navigation }: any) {
               <View style={styles.driverActions}>
                 <TouchableOpacity
                   style={[styles.actionCircle, { backgroundColor: c.surface }]}
-                  onPress={() => Linking.openURL(`tel:${driver.phone}`)}
+                  onPress={() => {
+                    const dial = sanitizeDialNumber(driver.phone);
+                    if (dial) Linking.openURL(`tel:${dial}`).catch(() => {});
+                  }}
                   accessibilityLabel="Call driver"
                 >
                   <Ionicons name="call" size={18} color={Colors.amber} />
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.actionCircle, { backgroundColor: c.surface }]}
-                  onPress={() => Linking.openURL(`sms:${driver.phone}`)}
+                  onPress={() => {
+                    const dial = sanitizeDialNumber(driver.phone);
+                    if (dial) Linking.openURL(`sms:${dial}`).catch(() => {});
+                  }}
                   accessibilityLabel="Message driver"
                 >
                   <Ionicons name="chatbubble" size={18} color={Colors.amber} />

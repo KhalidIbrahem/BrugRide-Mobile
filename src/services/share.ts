@@ -1,6 +1,7 @@
 import { Platform, Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { showDialog } from '../components/Dialog';
+import { sanitizeDialNumber } from '../utils/phone';
 
 /** Opens the phone's share sheet; in a browser without one, copies the text instead. */
 export async function shareText(message: string, copiedNote: string) {
@@ -16,9 +17,11 @@ export async function shareText(message: string, copiedNote: string) {
   }
 }
 
-/** A phone number as wa.me wants it: digits only, with the country code. Belgian numbers may start with 0. */
-export function whatsappNumber(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
+/** A phone number as wa.me wants it: sanitized digits only, with the country code. Belgian numbers may start with 0. */
+export function whatsappNumber(phone: string): string | null {
+  const clean = sanitizeDialNumber(phone);
+  if (!clean) return null;
+  const digits = clean.replace(/^\+/, '');
   if (digits.startsWith('00')) return digits.slice(2);
   if (digits.startsWith('0')) return `32${digits.slice(1)}`;
   return digits;

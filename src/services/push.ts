@@ -127,6 +127,18 @@ export async function syncExistingPushSubscription(): Promise<PushStatus> {
   }
 }
 
+/** Returns the current device's Web Push subscription endpoint, if any. */
+export async function getCurrentPushEndpoint(): Promise<string | null> {
+  if (!webPushSupported()) return null;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    const sub = await reg?.pushManager.getSubscription();
+    return sub?.endpoint ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Unregisters this device's push subscription both on the backend and locally in the browser on sign-out. */
 export async function unsubscribeFromPush(): Promise<void> {
   if (!webPushSupported()) return;

@@ -1,14 +1,14 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from 'react';
 import * as storage from '../services/storage';
-import { api, setUnauthorizedHandler } from '../services/api';
-import { unsubscribeFromPush } from '../services/push';
+import { ApiError, api, setUnauthorizedHandler } from '../services/api';
+import { getCurrentPushEndpoint, unsubscribeFromPush } from '../services/push';
 import type { User } from '../types';
 
 type AuthState = {
   isLoading: boolean;
   isAuthenticated: boolean;
   user: User | null;
-  requestCode: (email: string) => Promise<{ sessionId: string; delivery: 'email' | 'console' }>;
+  requestCode: (email: string, turnstileToken?: string) => Promise<{ sessionId: string; delivery: 'email' | 'console' }>;
   verifyCode: (sessionId: string, code: string, email: string) => Promise<void>;
   updateProfile: (data: Partial<Pick<User, 'firstName' | 'lastName' | 'phone'>>) => Promise<void>;
   /** Fetch the latest profile, for example the ride count after a trip. */
@@ -28,7 +28,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (signingOutRef.current) return;
     signingOutRef.current = true;
     try {
+      const pushEndpoint = await getCurrentPushEndpoint().catch(() => null);
       await unsubscribeFromPush().catch(() => {});
+      await api.auth.logout(pushEndpoint ?? undefined).catch(() => {});
       await storage.deleteToken();
       await storage.deleteUser();
       setUser(null);
@@ -43,18 +45,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     (async () => {
+      let savedUser: User | null = null;
       try {
         const token = await storage.getToken();
-        const savedUser = token ? await storage.getUser() : null;
+        savedUser = token ? await storage.getUser() : null;
         if (!token || !savedUser) return;
-        // Show the app straight away, then confirm the sign-in with the server.
-        // If it is no longer valid the handler above signs out; offline, the saved profile stays.
-        setUser(savedUser);
+
+        if (savedUser.role === 'owner') {
+          // Keep isLoading = true until api.auth.me() confirms the role so tampered
+          // localStorage never mounts Owner UI AND verified owners land on Dispatch.
+          const fresh = await api.auth.me();
+          await storage.saveUser(fresh);
+          setUser(fresh);
+          return;
+        }
+
+        // Customer profile: render customer shell immediately with role forced to 'customer',
+        // then confirm with the server in the background.
+        setUser({ ...savedUser, role: 'customer' });
         setIsLoading(false);
         const fresh = await api.auth.me();
         await storage.saveUser(fresh);
         setUser(fresh);
-      } catch {
+      } catch (err) {
+        // Offline fallback for cached owner profile: still never mount Owner UI unverified.
+        if (savedUser?.role === 'owner' && !(err instanceof ApiError && err.status === 401)) {
+          setUser({ ...savedUser, role: 'customer' });
+        }
       } finally {
         setIsLoading(false);
       }
@@ -63,7 +80,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [signOut]);
 
-  const requestCode = useCallback((email: string) => api.auth.requestCode(email), []);
+  const requestCode = useCallback(
+    (email: string, turnstileToken?: string) => api.auth.requestCode(email, turnstileToken),
+    []
+  );
 
   const verifyCode = useCallback(async (sessionId: string, code: string, email: string) => {
     const { token, user: authUser } = await api.auth.verifyCode(sessionId, code, email);
