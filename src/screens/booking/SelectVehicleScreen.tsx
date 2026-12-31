@@ -16,12 +16,13 @@ import { Colors, PHONE_NUMBER, whatsappUrl } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { useRide } from '../../context/RideContext';
 import { vehicles } from '../../constants/vehicles';
-import { api } from '../../services/api';
+import { api, type RoutePreview } from '../../services/api';
 import { isValidPhone, sanitizeDialNumber } from '../../utils/phone';
 import { haversineKm, isValidServiceTrip } from '../../utils/geofence';
 import type { VehicleType, PaymentMethod } from '../../types';
 import ActionButton from '../../components/ActionButton';
 import ScreenHeader from '../../components/ScreenHeader';
+import LiveRideMap from '../../components/LiveRideMap';
 import { showDialog } from '../../components/Dialog';
 
 export default function SelectVehicleScreen({ navigation }: any) {
@@ -35,12 +36,31 @@ export default function SelectVehicleScreen({ navigation }: any) {
   } = useRide();
 
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
+  const [routePreview, setRoutePreview] = useState<RoutePreview | null>(null);
   const tripAllowed = !!(pickup && dropoff && isValidServiceTrip(pickup, dropoff));
   const tripTooClose = !!(pickup && dropoff && haversineKm(pickup, dropoff) < 0.10);
 
   useEffect(() => {
     if (tripAllowed) fetchEstimate();
   }, [fetchEstimate, tripAllowed]);
+
+  useEffect(() => {
+    if (!tripAllowed || !pickup || !dropoff) return;
+    let cancelled = false;
+    api.rides.routePreview(
+      { lat: pickup.latitude, lng: pickup.longitude },
+      { lat: dropoff.latitude, lng: dropoff.longitude }
+    )
+      .then((res) => {
+        if (!cancelled) setRoutePreview(res);
+      })
+      .catch(() => {
+        if (!cancelled) setRoutePreview(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tripAllowed, pickup, dropoff]);
 
   useFocusEffect(useCallback(() => {
     api.payments.list()
@@ -141,6 +161,25 @@ export default function SelectVehicleScreen({ navigation }: any) {
       <ScreenHeader title="Choose your ride" onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {/* Live road route preview map */}
+        {tripAllowed && pickup && dropoff && (
+          <View style={styles.mapWrap}>
+            <LiveRideMap
+              pickup={pickup}
+              dropoff={dropoff}
+              tripRoute={routePreview?.coordinates ?? null}
+              etaLabel={
+                estimate
+                  ? `${estimate.distance} km · ~${estimate.duration} min`
+                  : routePreview
+                    ? `${routePreview.km} km · ~${routePreview.minutes} min`
+                    : 'Calculating route...'
+              }
+              height={185}
+            />
+          </View>
+        )}
+
         {/* Route summary */}
         <View style={[styles.routeSummary, { backgroundColor: c.surface }]}>
           <View style={styles.routeRow}>
@@ -283,8 +322,11 @@ export default function SelectVehicleScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { paddingBottom: 16 },
+  mapWrap: { paddingHorizontal: 20, paddingTop: 14 },
   routeSummary: {
-    margin: 20,
+    marginHorizontal: 20,
+    marginTop: 14,
+    marginBottom: 18,
     padding: 16,
     borderRadius: 16,
   },

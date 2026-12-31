@@ -1,7 +1,8 @@
 import { Platform } from 'react-native';
 import { getToken } from './storage';
 import type {
-  Ride, User, PaymentMethod, SavedPlace, EmergencyContact, Location, VehicleType, OwnerDriver, OwnerRide, RideStatus,
+  Ride, User, PaymentMethod, SavedPlace, EmergencyContact, Location, VehicleType,
+  OwnerDriver, OwnerRide, DriverRide, RideStatus, LiveRideState, NearbyDriver, DriverLocation,
 } from '../types';
 
 function resolveApiBase(): string {
@@ -109,12 +110,37 @@ export type Rates = {
 export type DriverInput = {
   name: string;
   phone: string;
+  email?: string;
   vehicleMake?: string;
   vehicleModel?: string;
   vehicleColor?: string;
   licensePlate?: string;
   vehicleType?: VehicleType;
   permitNumber?: string;
+};
+
+export type RoutePreview = {
+  km: number;
+  minutes: number;
+  coordinates: [number, number][];
+};
+
+export type DriverProfile = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email?: string;
+  vehicleMake: string;
+  vehicleModel: string;
+  vehicleColor: string;
+  licensePlate: string;
+  vehicleType: VehicleType;
+  isOwner: boolean;
+  rating: number;
+  totalRides: number;
+  gpsLive: boolean;
+  location: DriverLocation | null;
 };
 
 export type PhoneBooking = {
@@ -155,6 +181,10 @@ export const api = {
 
   rides: {
     estimate: (pickup: LatLng, dropoff: LatLng) => post<FareEstimate>('/rides/estimate', { pickup, dropoff }),
+    routePreview: (pickup: LatLng, dropoff: LatLng) =>
+      request<RoutePreview>(
+        `/rides/route-preview?pickupLat=${pickup.lat}&pickupLng=${pickup.lng}&dropoffLat=${dropoff.lat}&dropoffLng=${dropoff.lng}`
+      ),
     create: (data: {
       pickupLat: number;
       pickupLng: number;
@@ -167,6 +197,7 @@ export const api = {
       note?: string;
     }) => post<Ride>('/rides', data),
     get: (id: string) => request<Ride>(`/rides/${id}`),
+    live: (id: string) => request<LiveRideState<Ride>>(`/rides/${id}/live`),
     cancel: (id: string, reason?: string) => post<Ride>(`/rides/${id}/cancel`, { reason }),
     rate: (id: string, rating: number, comment?: string) => post<void>(`/rides/${id}/rate`, { rating, comment }),
     history: (page = 1) => request<{ rides: Ride[]; total: number; page: number }>(`/rides?page=${page}`),
@@ -198,14 +229,30 @@ export const api = {
     updateDriver: (id: string, data: Partial<DriverInput> & { isActive?: boolean }) =>
       request<OwnerDriver>(`/owner/drivers/${id}`, { method: 'PATCH', body: data }),
     removeDriver: (id: string) => del<{ removed: 'deleted' | 'deactivated' }>(`/owner/drivers/${id}`),
+    updateDriverLocation: (driverId: string, data: { lat: number; lng: number; heading?: number; speed?: number }) =>
+      post<{ ok: true; updatedAt: string }>(`/owner/drivers/${driverId}/location`, data),
     rides: (scope: 'open' | 'recent') => request<{ rides: OwnerRide[] }>(`/owner/rides?scope=${scope}`),
     ride: (id: string) => request<OwnerRide>(`/owner/rides/${id}`),
+    rideLive: (id: string) => request<LiveRideState<OwnerRide>>(`/owner/rides/${id}/live`),
     assign: (rideId: string, driverId: string) => post<OwnerRide>(`/owner/rides/${rideId}/assign`, { driverId }),
     setStatus: (rideId: string, status: RideStatus, silent?: boolean) =>
       post<OwnerRide>(`/owner/rides/${rideId}/status`, silent ? { status, silent: true } : { status }),
     banUser: (userId: string) =>
       post<{ banned: true; cancelledRides: number }>(`/owner/users/${userId}/ban`),
     phoneBooking: (data: PhoneBooking) => post<OwnerRide & { warning?: string }>('/owner/rides', data),
+    whatsappStatus: () => request<{ configured: boolean; provider: 'meta' | 'twilio' | null; recipientCount: number }>('/owner/whatsapp/status'),
+    whatsappTest: () => post<{ sent: number; failed: number; provider: 'meta' | 'twilio' | null }>('/owner/whatsapp/test'),
+  },
+
+  /** For registered active BrugRide drivers (and owners who drive). */
+  driver: {
+    profile: () => request<DriverProfile>('/driver/profile'),
+    updateLocation: (data: { lat: number; lng: number; heading?: number; speed?: number }) =>
+      post<{ ok: true; updatedAt: string }>('/driver/location', data),
+    rides: () => request<{ rides: DriverRide[] }>('/driver/rides'),
+    rideLive: (id: string) => request<LiveRideState<DriverRide>>(`/driver/rides/${id}/live`),
+    setStatus: (rideId: string, status: 'driver_arriving' | 'in_progress' | 'completed') =>
+      post<DriverRide>(`/driver/rides/${rideId}/status`, { status }),
   },
 
   push: {
@@ -221,5 +268,6 @@ export const api = {
     search: (q: string) => request<PlaceResult[]>(`/geo/search?q=${encodeURIComponent(q)}`),
     reverse: (lat: number, lng: number) =>
       request<{ address: string | null; inServiceArea?: boolean }>(`/geo/reverse?lat=${lat}&lng=${lng}`),
+    nearbyDrivers: () => request<NearbyDriver[]>('/geo/nearby-drivers'),
   },
 };

@@ -1,7 +1,6 @@
 import {
   View,
   Text,
-  Image,
   StyleSheet,
   useColorScheme,
   TouchableOpacity,
@@ -17,7 +16,8 @@ import { isActiveRide, useRide } from '../context/RideContext';
 import { getCurrentLocation, reverseGeocode } from '../services/location';
 import { api } from '../services/api';
 import { isInExtendedZone } from '../utils/geofence';
-import type { Location, SavedPlace } from '../types';
+import type { Location, NearbyDriver, SavedPlace } from '../types';
+import LiveRideMap from '../components/LiveRideMap';
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -44,6 +44,7 @@ export default function HomeScreen({ navigation }: any) {
   const [locating, setLocating] = useState(true);
   const [outsideArea, setOutsideArea] = useState(false);
   const [places, setPlaces] = useState<SavedPlace[]>([]);
+  const [nearbyDrivers, setNearbyDrivers] = useState<NearbyDriver[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,7 +69,24 @@ export default function HomeScreen({ navigation }: any) {
   };
 
   useFocusEffect(useCallback(() => {
-    api.places.list().then(setPlaces).catch(() => {});
+    let cancelled = false;
+    api.places.list().then((list) => {
+      if (!cancelled) setPlaces(list);
+    }).catch(() => {});
+
+    const fetchNearby = () => {
+      api.geo.nearbyDrivers()
+        .then((list) => {
+          if (!cancelled) setNearbyDrivers(list);
+        })
+        .catch(() => {});
+    };
+    fetchNearby();
+    const timer = setInterval(fetchNearby, 20_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, []));
 
   const activeRide = isActiveRide(currentRide) ? currentRide : null;
@@ -107,11 +125,19 @@ export default function HomeScreen({ navigation }: any) {
         </TouchableOpacity>
       </View>
 
-      {/* Brand panel */}
-      <View style={styles.brandArea}>
-        <Image source={require('../../assets/brand/mark.png')} style={styles.brandMark} resizeMode="contain" />
-        <Text style={styles.brandText}>Taxi & chauffeur in Bruges · 24/7</Text>
-        <Text style={styles.brandPromise}>You always see who is driving you.</Text>
+      {/* Live Uber-style Bruges map */}
+      <View style={styles.mapArea}>
+        <LiveRideMap
+          fill
+          pickup={pickup}
+          nearbyDrivers={nearbyDrivers}
+          isLive={nearbyDrivers.length > 0}
+          etaLabel={
+            nearbyDrivers.length > 0
+              ? `${nearbyDrivers.length} BrugRide ${nearbyDrivers.length === 1 ? 'taxi' : 'taxis'} online · Bruges 24/7`
+              : 'Bruges 24/7 · You always see your driver'
+          }
+        />
       </View>
 
       {/* Bottom card */}
@@ -223,16 +249,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  brandArea: {
+  mapArea: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    minHeight: 190,
     backgroundColor: '#090A0D',
-    minHeight: 120,
   },
-  brandMark: { width: 84, height: 84 },
-  brandText: { color: '#a3a3a3', fontSize: 14, marginTop: 14, letterSpacing: 1 },
-  brandPromise: { color: '#f59e0b', fontSize: 14, fontWeight: '600', marginTop: 8 },
   bottomCard: {
     padding: 24,
     borderTopWidth: 1,

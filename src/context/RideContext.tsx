@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useRef, Re
 import { AppState, Platform } from 'react-native';
 import { api, type FareEstimate } from '../services/api';
 import { useAuth } from './AuthContext';
-import type { Ride, Location, VehicleType, PaymentMethod } from '../types';
+import type { Ride, LiveRideState, Location, VehicleType, PaymentMethod } from '../types';
 
 const POLL_MS = 3000;
 const BG_POLL_MS = 10_000;
@@ -17,6 +17,7 @@ type RideState = {
   /** Something the driver should know: a flight number, a child seat, extra luggage. */
   note: string;
   currentRide: Ride | null;
+  liveState: LiveRideState<Ride> | null;
   estimate: FareEstimate | null;
   isEstimating: boolean;
   isBooking: boolean;
@@ -50,6 +51,7 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleType>('sedan');
   const [note, setNote] = useState('');
   const [currentRide, setCurrentRide] = useState<Ride | null>(null);
+  const [liveState, setLiveState] = useState<LiveRideState<Ride> | null>(null);
   const [estimate, setEstimate] = useState<FareEstimate | null>(null);
   const [isEstimating, setIsEstimating] = useState(false);
   const [isBooking, setIsBooking] = useState(false);
@@ -73,9 +75,17 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
     const id = rideRef.current?.id;
     if (!id) return;
     try {
-      const updated = await api.rides.get(id);
-      if (rideRef.current?.id === id) setCurrentRide(updated);
-    } catch {}
+      const live = await api.rides.live(id);
+      if (rideRef.current?.id === id) {
+        setCurrentRide(live.ride);
+        setLiveState(live);
+      }
+    } catch {
+      try {
+        const updated = await api.rides.get(id);
+        if (rideRef.current?.id === id) setCurrentRide(updated);
+      } catch {}
+    }
   }, []);
 
   // Pick up a ride that is still going, for example after closing the app
@@ -180,6 +190,7 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
     await api.rides.cancel(ride.id);
     stopPolling();
     setCurrentRide(null);
+    setLiveState(null);
   }, [stopPolling]);
 
   const pollRideStatus = useCallback(() => {
@@ -200,13 +211,14 @@ function RideStateProvider({ userId, children }: { userId?: string; children: Re
     setSelectedVehicle('sedan');
     setNote('');
     setCurrentRide(null);
+    setLiveState(null);
     setEstimate(null);
   }, [stopPolling]);
 
   return (
     <RideContext.Provider
       value={{
-        pickup, dropoff, selectedVehicle, note, currentRide, estimate,
+        pickup, dropoff, selectedVehicle, note, currentRide, liveState, estimate,
         isEstimating, isBooking, isDemo,
         setPickup, setDropoff, setSelectedVehicle, setNote,
         fetchEstimate, bookRide, cancelRide,

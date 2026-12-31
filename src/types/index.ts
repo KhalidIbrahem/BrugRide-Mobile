@@ -1,8 +1,10 @@
 export type User = {
   id: string;
   email: string;
-  /** 'owner' runs BrugRide: registers drivers and decides who drives each ride. */
-  role?: 'customer' | 'owner';
+  /** 'owner' runs BrugRide; 'driver' is a registered active driver; 'customer' books rides. */
+  role?: 'customer' | 'driver' | 'owner';
+  /** Linked driver record id when this user is a registered driver or owner-driver. */
+  driverId?: string;
   firstName: string;
   lastName: string;
   phone?: string;
@@ -64,6 +66,21 @@ export type DriverChange = {
   at: string;
 };
 
+export type DriverLocation = {
+  latitude: number;
+  longitude: number;
+  heading?: number;
+  speed?: number;
+  updatedAt: string;
+};
+
+export type NearbyDriver = {
+  latitude: number;
+  longitude: number;
+  vehicleType: VehicleType;
+  heading?: number;
+};
+
 export type Ride = {
   id: string;
   pickup: Location;
@@ -71,6 +88,7 @@ export type Ride = {
   vehicleType: VehicleType;
   status: RideStatus;
   driver?: Driver;
+  driverLocation?: DriverLocation;
   driverHistory?: DriverChange[];
   /** Name of the fixed-rate route, when the price is fixed. */
   fixedRoute?: string;
@@ -112,11 +130,14 @@ export type EmergencyContact = {
 
 /** A driver as the owner manages them. */
 export type OwnerDriver = Omit<Driver, 'avatarUrl'> & {
+  email?: string;
   vehicleType: VehicleType;
   isOwner: boolean;
   isActive: boolean;
   /** Rides this driver has right now. */
   activeRides: number;
+  gpsLive?: boolean;
+  location?: DriverLocation;
 };
 
 /** A ride as the owner sees it: with the customer and how it was booked. */
@@ -128,4 +149,22 @@ export type OwnerRide = Ride & {
   reference?: string;
   customer: { name: string; phone?: string; email?: string };
   cancelReason?: string;
+};
+
+/** A ride as the assigned driver sees it (customer name + phone, no email). */
+export type DriverRide = Ride & {
+  source: 'app' | 'phone' | 'web';
+  reference?: string;
+  customer: { name: string; phone?: string };
+  cancelReason?: string;
+};
+
+/** Live Uber-style ride state with fresh driver GPS, road polylines, and real-time ETA. */
+export type LiveRideState<R = Ride> = {
+  ride: R;
+  driverLocation: DriverLocation | null;
+  tripRoute: [number, number][] | null;
+  activeRoute: [number, number][] | null;
+  etaMinutes: number | null;
+  remainingKm: number | null;
 };

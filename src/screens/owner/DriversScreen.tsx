@@ -57,13 +57,26 @@ export default function DriversScreen({ navigation }: any) {
               <Ionicons name="person" size={22} color={c.textSecondary} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.name, { color: c.text }]}>
-                {driverFullName(driver)}{driver.isOwner ? ' (owner)' : ''}
-              </Text>
+              <View style={styles.nameRow}>
+                <Text style={[styles.name, { color: c.text }]}>
+                  {driverFullName(driver)}{driver.isOwner ? ' (owner)' : ''}
+                </Text>
+                {driver.gpsLive && (
+                  <View style={styles.liveBadge}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.liveText}>LIVE GPS</Text>
+                  </View>
+                )}
+              </View>
               <Text style={[styles.meta, { color: driver.licensePlate ? c.textSecondary : '#b45309' }]}>{driverLine(driver)}</Text>
               <Text style={[styles.meta, { color: c.textSecondary }]}>
                 {driver.phone} · {driver.isActive ? `${driver.totalRides} ${driver.totalRides === 1 ? 'ride' : 'rides'}` : 'Switched off'}
               </Text>
+              {!!driver.email && (
+                <Text style={[styles.meta, { color: c.textSecondary }]} numberOfLines={1}>
+                  Driver login: {driver.email}
+                </Text>
+              )}
             </View>
             <Ionicons name="create-outline" size={20} color={c.textSecondary} />
           </TouchableOpacity>
@@ -79,6 +92,10 @@ const styles = StyleSheet.create({
   lead: { fontSize: 14, lineHeight: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1 },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   name: { fontSize: 16, fontWeight: '700' },
+  liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(21,128,61,0.16)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99 },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#22c55e' },
+  liveText: { color: '#15803d', fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
   meta: { fontSize: 13, marginTop: 2 },
 });

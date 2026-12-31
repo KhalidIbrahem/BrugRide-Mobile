@@ -5,6 +5,7 @@ import HomeScreen from '../screens/HomeScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import RideHistoryScreen from '../screens/history/RideHistoryScreen';
 import DispatchScreen from '../screens/owner/DispatchScreen';
+import DriverHomeScreen from '../screens/driver/DriverHomeScreen';
 import { useAuth } from '../context/AuthContext';
 import { useDispatchAlert } from '../context/DispatchAlertContext';
 import { Colors } from '../constants/theme';
@@ -15,6 +16,7 @@ const tabIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
   HomeTab: 'home',
   Activity: 'time',
   Dispatch: 'clipboard',
+  DriverTab: 'car-sport',
   ProfileTab: 'person',
 };
 
@@ -24,10 +26,11 @@ export default function TabNavigator() {
   const { waitingCount } = useDispatchAlert();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
   const isOwner = user?.role === 'owner';
+  const isDriver = user?.role === 'driver';
 
   return (
     <Tab.Navigator
-      initialRouteName={isOwner ? 'Dispatch' : 'HomeTab'}
+      initialRouteName={isOwner ? 'Dispatch' : isDriver ? 'DriverTab' : 'HomeTab'}
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, size }) => (
           <Ionicons
@@ -59,6 +62,13 @@ export default function TabNavigator() {
             tabBarBadge: waitingCount > 0 ? waitingCount : undefined,
             tabBarBadgeStyle: { backgroundColor: '#dc2626', color: '#fff', fontWeight: '700' },
           }}
+        />
+      )}
+      {isDriver && (
+        <Tab.Screen
+          name="DriverTab"
+          component={DriverHomeScreen}
+          options={{ tabBarLabel: 'Driver' }}
         />
       )}
       <Tab.Screen name="ProfileTab" component={ProfileScreen} options={{ tabBarLabel: 'Account' }} />

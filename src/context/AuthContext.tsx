@@ -51,9 +51,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         savedUser = token ? await storage.getUser() : null;
         if (!token || !savedUser) return;
 
-        if (savedUser.role === 'owner') {
+        if (savedUser.role === 'owner' || savedUser.role === 'driver') {
           // Keep isLoading = true until api.auth.me() confirms the role so tampered
-          // localStorage never mounts Owner UI AND verified owners land on Dispatch.
+          // localStorage never mounts Owner/Driver UI AND verified owners/drivers land on their home tab.
           const fresh = await api.auth.me();
           await storage.saveUser(fresh);
           setUser(fresh);
@@ -68,9 +68,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await storage.saveUser(fresh);
         setUser(fresh);
       } catch (err) {
-        // Offline fallback for cached owner profile: still never mount Owner UI unverified.
-        if (savedUser?.role === 'owner' && !(err instanceof ApiError && err.status === 401)) {
-          setUser({ ...savedUser, role: 'customer' });
+        // Offline fallback for cached privileged profile: still never mount Owner/Driver UI unverified.
+        if ((savedUser?.role === 'owner' || savedUser?.role === 'driver') && !(err instanceof ApiError && err.status === 401)) {
+          setUser({ ...savedUser, role: 'customer', driverId: undefined });
         }
       } finally {
         setIsLoading(false);

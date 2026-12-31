@@ -36,6 +36,9 @@ import DriversScreen from '../screens/owner/DriversScreen';
 import DriverFormScreen from '../screens/owner/DriverFormScreen';
 import PhoneBookingScreen from '../screens/owner/PhoneBookingScreen';
 
+// Registered driver mode
+import DriverRideScreen from '../screens/driver/DriverRideScreen';
+
 // Safety
 import SafetyScreen from '../screens/safety/SafetyScreen';
 import EmergencyContactsScreen from '../screens/safety/EmergencyContactsScreen';
@@ -81,6 +84,9 @@ export default function AppNavigator() {
           <Stack.Screen name="Safety" component={SafetyScreen} />
           <Stack.Screen name="EmergencyContacts" component={EmergencyContactsScreen} />
           <Stack.Screen name="Rates" component={RatesScreen} />
+          {(user?.role === 'driver' || user?.role === 'owner') && (
+            <Stack.Screen name="DriverRide" component={DriverRideScreen} />
+          )}
           {user?.role === 'owner' && (
             <>
               <Stack.Screen name="OwnerRide" component={OwnerRideScreen} />

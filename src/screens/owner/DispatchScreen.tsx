@@ -21,6 +21,7 @@ import { showDialog } from '../../components/Dialog';
 import { RideCard, useFocusPolling } from './ownerUi';
 
 type Board = { open: OwnerRide[]; recent: OwnerRide[]; drivers: OwnerDriver[] };
+type WhatsAppStatus = { configured: boolean; provider: 'meta' | 'twilio' | null; recipientCount: number };
 
 /** The owner's overview: who still needs a driver, what is under way, what is done. */
 export default function DispatchScreen({ navigation }: any) {
@@ -29,11 +30,13 @@ export default function DispatchScreen({ navigation }: any) {
   const { pushStatus, enablePush, refreshPushStatus, refreshSummary } = useDispatchAlert();
 
   const [board, setBoard] = useState<Board | null>(null);
+  const [waStatus, setWaStatus] = useState<WhatsAppStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [enablingPush, setEnablingPush] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
+  const [testingWa, setTestingWa] = useState(false);
   const inFlightRef = useRef(false);
 
   const load = useCallback(async (manual = false) => {
@@ -43,11 +46,14 @@ export default function DispatchScreen({ navigation }: any) {
 
     try {
       // Use allSettled so a glitch in "recent" or "drivers" never blocks live waiting rides
-      const [openRes, recentRes, driversRes] = await Promise.allSettled([
+      const [openRes, recentRes, driversRes, waRes] = await Promise.allSettled([
         api.owner.rides('open'),
         api.owner.rides('recent'),
         api.owner.drivers(),
+        api.owner.whatsappStatus(),
       ]);
+
+      if (waRes.status === 'fulfilled') setWaStatus(waRes.value);
 
       const openOk = openRes.status === 'fulfilled';
       const anyOk = openOk || recentRes.status === 'fulfilled' || driversRes.status === 'fulfilled';
@@ -114,6 +120,23 @@ export default function DispatchScreen({ navigation }: any) {
       showDialog('Test failed', e.message);
     } finally {
       setTestingPush(false);
+    }
+  };
+
+  const handleTestWhatsApp = async () => {
+    if (testingWa) return;
+    setTestingWa(true);
+    try {
+      const res = await api.owner.whatsappTest();
+      if (res.sent > 0) {
+        showDialog('Test WhatsApp sent', `Delivered via ${res.provider} to ${res.sent} WhatsApp recipient${res.sent === 1 ? '' : 's'}. Check WhatsApp now!`);
+      } else {
+        showDialog('WhatsApp test did not deliver', 'Check your WhatsApp credentials and WHATSAPP_OWNER_TO in Render.');
+      }
+    } catch (e: any) {
+      showDialog('WhatsApp test failed', e.message);
+    } finally {
+      setTestingWa(false);
     }
   };
 
@@ -211,6 +234,26 @@ export default function DispatchScreen({ navigation }: any) {
           </View>
         )}
 
+        {/* WhatsApp order alerts status */}
+        {waStatus?.configured ? (
+          <View style={[styles.okBanner, { backgroundColor: c.card, borderColor: c.border }]}>
+            <Ionicons name="logo-whatsapp" size={20} color="#22c55e" />
+            <Text style={[styles.okText, { color: c.text }]} numberOfLines={1}>
+              WhatsApp alerts ON ({waStatus.provider}) · {waStatus.recipientCount} {waStatus.recipientCount === 1 ? 'number' : 'numbers'}
+            </Text>
+            <TouchableOpacity onPress={handleTestWhatsApp} disabled={testingWa} style={styles.testBtn}>
+              <Text style={styles.testBtnText}>{testingWa ? 'Sending...' : 'Test'}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : waStatus && !waStatus.configured ? (
+          <View style={[styles.okBanner, { backgroundColor: c.card, borderColor: c.border }]}>
+            <Ionicons name="logo-whatsapp" size={20} color={c.textSecondary} />
+            <Text style={[styles.waPendingText, { color: c.textSecondary }]}>
+              WhatsApp alerts ready — add Meta or Twilio keys + WHATSAPP_OWNER_TO in Render
+            </Text>
+          </View>
+        ) : null}
+
         {/* Visible stale/connection error even after initial load */}
         {failed && board && (
           <TouchableOpacity style={styles.errorBanner} onPress={() => load(true)} accessibilityRole="button">
@@ -291,6 +334,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   okText: { flex: 1, fontSize: 14, fontWeight: '600' },
+  waPendingText: { flex: 1, fontSize: 13, lineHeight: 18 },
   testBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,

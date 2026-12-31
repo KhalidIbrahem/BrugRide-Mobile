@@ -24,6 +24,7 @@ export default function DriverFormScreen({ navigation, route }: any) {
 
   const [name, setName] = useState(driver ? driverFullName(driver) : '');
   const [phone, setPhone] = useState(driver?.phone ?? '');
+  const [email, setEmail] = useState(driver?.email ?? '');
   const [vehicleMake, setMake] = useState(driver?.vehicleMake ?? '');
   const [vehicleModel, setModel] = useState(driver?.vehicleModel ?? '');
   const [vehicleColor, setColor] = useState(driver?.vehicleColor ?? '');
@@ -39,7 +40,7 @@ export default function DriverFormScreen({ navigation, route }: any) {
       return;
     }
     const data: DriverInput = {
-      name: name.trim(), phone: phone.trim(),
+      name: name.trim(), phone: phone.trim(), email: email.trim(),
       vehicleMake, vehicleModel, vehicleColor, licensePlate, vehicleType, permitNumber,
     };
     setSaving(true);
@@ -100,6 +101,16 @@ export default function DriverFormScreen({ navigation, route }: any) {
 
         <Field label="Full name" value={name} onChangeText={setName} placeholder="First and last name" autoCapitalize="words" maxLength={120} />
         <Field label="Phone" value={phone} onChangeText={setPhone} placeholder="+32 ..." keyboardType="phone-pad" maxLength={50} />
+        <Field
+          label="Driver login email (optional)"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="driver@example.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          hint="When set, this driver can sign into BrugRide to see their assigned rides and stream live GPS."
+          maxLength={254}
+        />
         <Field label="Number plate" value={licensePlate} onChangeText={setPlate} placeholder="1-ABC-123" autoCapitalize="characters" maxLength={30} />
         <View style={styles.pair}>
           <View style={{ flex: 1 }}>

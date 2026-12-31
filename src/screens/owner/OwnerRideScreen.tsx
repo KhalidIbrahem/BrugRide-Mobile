@@ -4,35 +4,49 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { Colors } from '../../constants/theme';
 import { vehicleName } from '../../constants/vehicles';
+import { useDriverGps } from '../../hooks/useDriverGps';
 import { api } from '../../services/api';
 import { clock, shareText, stamp, whatsappNumber } from '../../services/share';
 import { sanitizeDialNumber } from '../../utils/phone';
-import type { OwnerRide, RideStatus } from '../../types';
+import type { DriverLocation, LiveRideState, OwnerRide, RideStatus } from '../../types';
 import ScreenHeader from '../../components/ScreenHeader';
 import ActionButton from '../../components/ActionButton';
+import LiveRideMap from '../../components/LiveRideMap';
 import { showDialog } from '../../components/Dialog';
 import { StatusChip, carOf, driverFullName, useFocusPolling } from './ownerUi';
 
-/** One ride for the owner: who the customer is, who drives, and the next step. */
+const hasCoords = (loc?: { latitude: number; longitude: number } | null) =>
+  !!loc && Number.isFinite(loc.latitude) && Number.isFinite(loc.longitude) && (loc.latitude !== 0 || loc.longitude !== 0);
+
+/** One ride for the owner: live map, GPS broadcast when driving, who the customer is, and next steps. */
 export default function OwnerRideScreen({ navigation, route }: any) {
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
   const rideId: string = route.params.rideId;
-  const [ride, setRide] = useState<OwnerRide | null>(null);
+  const [live, setLive] = useState<LiveRideState<OwnerRide> | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sharingGps, setSharingGps] = useState(false);
 
   const load = useCallback(() => {
-    api.owner.ride(rideId)
-      .then((r) => {
-        setRide(r);
+    api.owner.rideLive(rideId)
+      .then((state) => {
+        setLive(state);
         setFailed(false);
       })
       .catch(() => setFailed(true));
   }, [rideId]);
-  useFocusPolling(load);
+  useFocusPolling(load, 3000);
 
-  if (!ride) {
+  const ride = live?.ride ?? null;
+  const open = !!ride && !['completed', 'cancelled'].includes(ride.status);
+  const assignedDriver = ride?.driver ?? null;
+  const gps = useDriverGps({
+    enabled: open && sharingGps && !!assignedDriver,
+    ownerDriverId: assignedDriver?.id,
+  });
+
+  if (!ride || !live) {
     return (
       <View style={[styles.container, { backgroundColor: c.background }]}>
         <ScreenHeader title="Ride" onBack={() => navigation.goBack()} />
@@ -44,12 +58,41 @@ export default function OwnerRideScreen({ navigation, route }: any) {
   }
 
   const { driver, customer } = ride;
-  const open = !['completed', 'cancelled'].includes(ride.status);
   const canChangeDriver = ['searching', 'driver_assigned', 'driver_arriving'].includes(ride.status);
   const history = ride.driverHistory ?? [];
   const customerDial = sanitizeDialNumber(customer.phone);
   const customerWhatsApp = customer.phone ? whatsappNumber(customer.phone) : null;
   const driverDial = sanitizeDialNumber(driver?.phone);
+
+  const driverLocation: DriverLocation | null = (sharingGps && gps.lastLocation) || live.driverLocation;
+
+  const showMap = hasCoords(ride.pickup) || hasCoords(ride.dropoff) || !!driverLocation;
+  const navTarget = ride.status === 'in_progress' ? ride.dropoff : ride.pickup;
+
+  const openGoogleMaps = () => {
+    const dest = hasCoords(navTarget)
+      ? `${navTarget.latitude},${navTarget.longitude}`
+      : encodeURIComponent(navTarget.address);
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`).catch(() => {});
+  };
+
+  const openWaze = () => {
+    const url = hasCoords(navTarget)
+      ? `https://waze.com/ul?ll=${navTarget.latitude},${navTarget.longitude}&navigate=yes`
+      : `https://waze.com/ul?q=${encodeURIComponent(navTarget.address)}&navigate=yes`;
+    Linking.openURL(url).catch(() => {});
+  };
+
+  const mapEtaLabel = (() => {
+    if (!open) return ride.status === 'completed' ? 'Ride completed' : 'Ride cancelled';
+    if (!driver) return 'Waiting for driver assignment';
+    if (live.etaMinutes != null && live.remainingKm != null) {
+      const phase = ride.status === 'in_progress' ? 'to destination' : 'to pickup';
+      return `${live.etaMinutes} min ${phase} · ${live.remainingKm} km · LIVE`;
+    }
+    if (driverLocation) return `${driver.firstName} live on map · LIVE`;
+    return `${driver.firstName} assigned · waiting for live GPS`;
+  })();
 
   const safeTrackUrl = (() => {
     if (typeof ride.trackUrl !== 'string') return '';
@@ -68,7 +111,9 @@ export default function OwnerRideScreen({ navigation, route }: any) {
     if (busy) return;
     setBusy(true);
     try {
-      setRide(await api.owner.setStatus(ride.id, status, silent));
+      const updated = await api.owner.setStatus(ride.id, status, silent);
+      setLive((prev) => (prev ? { ...prev, ride: updated } : prev));
+      load();
     } catch (e: any) {
       showDialog("That didn't work", e.message);
       load();
@@ -158,6 +203,60 @@ export default function OwnerRideScreen({ navigation, route }: any) {
     <View style={[styles.container, { backgroundColor: c.background }]}>
       <ScreenHeader title="Ride" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.content}>
+        {showMap && (
+          <LiveRideMap
+            pickup={hasCoords(ride.pickup) ? ride.pickup : null}
+            dropoff={hasCoords(ride.dropoff) ? ride.dropoff : null}
+            driverLocation={driverLocation}
+            tripRoute={live.tripRoute}
+            activeRoute={live.activeRoute}
+            etaLabel={mapEtaLabel}
+            isLive={open && !!driverLocation}
+            height={240}
+          />
+        )}
+
+        {/* Owner live GPS share & turn-by-turn navigation when driving */}
+        {open && driver && (
+          <View style={styles.liveBar}>
+            <TouchableOpacity
+              style={[
+                styles.gpsToggle,
+                {
+                  backgroundColor: sharingGps ? 'rgba(21,128,61,0.14)' : Colors.amberLight,
+                  borderColor: sharingGps ? '#15803d' : Colors.amber,
+                },
+              ]}
+              onPress={() => setSharingGps((v) => !v)}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: sharingGps }}
+            >
+              <View style={[styles.liveDot, { backgroundColor: sharingGps && gps.streaming ? '#22c55e' : Colors.amber }]} />
+              <Text style={[styles.gpsToggleText, { color: sharingGps ? '#15803d' : '#b45309' }]}>
+                {sharingGps ? `Sharing live GPS (${driver.firstName})` : "I'm driving · Share live GPS"}
+              </Text>
+            </TouchableOpacity>
+
+            <View style={styles.navRow}>
+              <TouchableOpacity style={[styles.navBtn, { backgroundColor: c.card, borderColor: c.border }]} onPress={openGoogleMaps}>
+                <Ionicons name="navigate" size={16} color={Colors.amber} />
+                <Text style={[styles.navBtnText, { color: c.text }]}>Google Maps</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.navBtn, { backgroundColor: c.card, borderColor: c.border }]} onPress={openWaze}>
+                <Ionicons name="compass" size={16} color="#38bdf8" />
+                <Text style={[styles.navBtnText, { color: c.text }]}>Waze</Text>
+              </TouchableOpacity>
+            </View>
+
+            {sharingGps && !!gps.error && (
+              <View style={styles.gpsError}>
+                <Ionicons name="warning" size={16} color="#991b1b" />
+                <Text style={styles.gpsErrorText}>{gps.error}</Text>
+              </View>
+            )}
+          </View>
+        )}
+
         <View style={styles.headRow}>
           <StatusChip status={ride.status} />
           <Text style={[styles.text, { color: c.textSecondary }]}>
@@ -337,6 +436,33 @@ export default function OwnerRideScreen({ navigation, route }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 20, gap: 12, paddingBottom: 40 },
+  liveBar: { gap: 8 },
+  gpsToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1.5,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  liveDot: { width: 9, height: 9, borderRadius: 5 },
+  gpsToggleText: { fontSize: 14, fontWeight: '800' },
+  navRow: { flexDirection: 'row', gap: 8 },
+  navBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  navBtnText: { fontSize: 13, fontWeight: '700' },
+  gpsError: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fee2e2', borderRadius: 10, padding: 10 },
+  gpsErrorText: { flex: 1, color: '#991b1b', fontSize: 13, lineHeight: 18 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 6 },
   label: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },

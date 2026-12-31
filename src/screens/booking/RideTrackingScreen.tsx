@@ -17,7 +17,20 @@ import { api } from '../../services/api';
 import { clock, shareText } from '../../services/share';
 import { sanitizeDialNumber } from '../../utils/phone';
 import ActionButton from '../../components/ActionButton';
+import LiveRideMap from '../../components/LiveRideMap';
 import { showDialog } from '../../components/Dialog';
+
+const PROGRESS_STEPS = [
+  { key: 'searching', label: 'Confirming' },
+  { key: 'driver_assigned', label: 'Confirmed' },
+  { key: 'driver_arriving', label: 'On the way' },
+  { key: 'in_progress', label: 'In taxi' },
+] as const;
+
+function stepIndexFor(status: string): number {
+  const idx = PROGRESS_STEPS.findIndex((s) => s.key === status);
+  return idx >= 0 ? idx : 0;
+}
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: keyof typeof Ionicons.glyphMap }> = {
   searching: { label: 'BrugRide is confirming your driver', color: '#b45309', icon: 'time' },
@@ -31,7 +44,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: keyof 
 export default function RideTrackingScreen({ navigation }: any) {
   const scheme = useColorScheme();
   const c = scheme === 'dark' ? Colors.dark : Colors.light;
-  const { currentRide, cancelRide, pollRideStatus, stopPolling, reset, isDemo } = useRide();
+  const { currentRide, liveState, cancelRide, pollRideStatus, stopPolling, reset, isDemo } = useRide();
   const { pushStatus, enablePush } = useDispatchAlert();
   const [enablingPush, setEnablingPush] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -96,6 +109,27 @@ export default function RideTrackingScreen({ navigation }: any) {
   const driver = waiting ? undefined : currentRide.driver;
   const car = driver ? [driver.vehicleColor, driver.vehicleMake, driver.vehicleModel].filter(Boolean).join(' ') : '';
 
+  const matchingLive = liveState?.ride.id === currentRide.id ? liveState : null;
+  const driverLocation = waiting ? null : (matchingLive?.driverLocation ?? currentRide.driverLocation ?? null);
+  const activeStepIdx = stepIndexFor(currentRide.status);
+
+  const mapEtaLabel = (() => {
+    if (waiting) return 'Confirming your BrugRide driver...';
+    if (currentRide.status === 'in_progress') {
+      if (matchingLive?.etaMinutes != null && matchingLive?.remainingKm != null) {
+        return `${matchingLive.etaMinutes} min to destination · ${matchingLive.remainingKm} km · LIVE`;
+      }
+      return driverLocation ? 'Heading to destination · LIVE' : 'On the way to your destination';
+    }
+    if (matchingLive?.etaMinutes != null && matchingLive?.remainingKm != null) {
+      return `${matchingLive.etaMinutes} min away · ${matchingLive.remainingKm} km · LIVE`;
+    }
+    if (driverLocation) return 'Driver live on map · LIVE';
+    return currentRide.status === 'driver_arriving'
+      ? 'Your driver is on the way'
+      : 'Driver confirmed · preparing to depart';
+  })();
+
   // More than one driver on record means the ride was handed over
   const history = currentRide.driverHistory ?? [];
   const previous = history.length > 1 ? history[history.length - 2] : null;
@@ -155,6 +189,50 @@ export default function RideTrackingScreen({ navigation }: any) {
       )}
 
       <ScrollView contentContainerStyle={styles.content}>
+        {/* Uber-style live map showing pickup, dropoff, route & live taxi */}
+        <LiveRideMap
+          pickup={currentRide.pickup}
+          dropoff={currentRide.dropoff}
+          driverLocation={driverLocation}
+          tripRoute={matchingLive?.tripRoute ?? null}
+          activeRoute={matchingLive?.activeRoute ?? null}
+          etaLabel={mapEtaLabel}
+          isLive={!waiting && !!driverLocation}
+          height={265}
+        />
+
+        {/* 4-step Uber status progress bar */}
+        <View style={[styles.progressCard, { backgroundColor: c.card, borderColor: c.border }]}>
+          <View style={styles.progressBars}>
+            {PROGRESS_STEPS.map((s, idx) => (
+              <View
+                key={s.key}
+                style={[
+                  styles.progressSegment,
+                  { backgroundColor: idx <= activeStepIdx ? Colors.amber : c.border },
+                ]}
+              />
+            ))}
+          </View>
+          <View style={styles.progressLabels}>
+            {PROGRESS_STEPS.map((s, idx) => (
+              <Text
+                key={s.key}
+                style={[
+                  styles.progressLabel,
+                  {
+                    color: idx <= activeStepIdx ? c.text : c.textSecondary,
+                    fontWeight: idx === activeStepIdx ? '800' : '500',
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {s.label}
+              </Text>
+            ))}
+          </View>
+        </View>
+
         {waiting && !isDemo && (
           <View style={[styles.card, { backgroundColor: c.card, borderColor: waitMinutes >= 3 ? Colors.amber : c.border }]}>
             <Text style={[styles.cardTitle, { color: c.text }]}>
@@ -327,6 +405,11 @@ const styles = StyleSheet.create({
   statusText: { color: '#fff', fontSize: 17, fontWeight: '700', flexShrink: 1 },
   demo: { color: '#b45309', backgroundColor: '#fef3c7', padding: 10, fontSize: 13, textAlign: 'center' },
   content: { padding: 20, gap: 14 },
+  progressCard: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 8 },
+  progressBars: { flexDirection: 'row', gap: 6 },
+  progressSegment: { flex: 1, height: 5, borderRadius: 99 },
+  progressLabels: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
+  progressLabel: { flex: 1, fontSize: 11, textAlign: 'center' },
   card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
   cardTitle: { fontSize: 17, fontWeight: '700' },
   cardText: { fontSize: 14, lineHeight: 20 },
